@@ -110,7 +110,7 @@ class _StreamHub:
             )
         )
         now = time.monotonic()
-        if event.type.value != "heartbeat" or (now - self._last_snapshot_push_wall) >= 0.5:
+        if event.type.value != "heartbeat" or (now - self._last_snapshot_push_wall) >= 1.0:
             self._last_snapshot_push_wall = now
             self.broadcast_snapshots()
 

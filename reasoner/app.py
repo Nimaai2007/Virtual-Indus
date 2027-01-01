@@ -57,6 +57,8 @@ def create_reasoner_app(
                     if r.status_code == 200:
                         raw_list = r.json().get("incidents", [])
                         for raw_inc in raw_list:
+                            if raw_inc.get("llm_status") != "pending":
+                                continue
                             inc = IncidentRecord.model_validate(raw_inc)
                             if inc.llm_status == "pending":
                                 res = await engine.explain_incident(inc)
@@ -167,11 +169,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--host", default=os.environ.get("REASONER_HOST", "0.0.0.0"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("REASONER_PORT", "8001")))
+    parser.add_argument(
+        "--poll-interval",
+        type=float,
+        default=float(os.environ.get("REASONER_POLL_INTERVAL_S", "2.0")),
+    )
     args = parser.parse_args(argv)
 
     app = create_reasoner_app(
         core_url=args.core_url,
         audit_db_path=args.audit_db,
+        poll_interval_s=args.poll_interval,
         admin_token=os.environ.get("ADMIN_TOKEN"),
     )
     uvicorn.run(app, host=args.host, port=args.port)

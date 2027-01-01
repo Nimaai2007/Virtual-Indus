@@ -6,9 +6,11 @@ import argparse
 import json
 import logging
 import os
+import queue
 import signal
 import threading
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +20,7 @@ from paho.mqtt.enums import CallbackAPIVersion
 from contracts import load_line_config, load_scenario_config
 
 from .simulator import PlantSimulator
-from .telemetry import PlantTelemetrySample
+from .telemetry import CompletedCycleSignal, PlantTelemetrySample, UnitStartedSignal
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +79,44 @@ def _serialize_sample(sample: PlantTelemetrySample, *, run_number: int) -> str:
     return json.dumps(payload, separators=(",", ":"))
 
 
+def _with_run_prefix(sample: PlantTelemetrySample, *, run_number: int) -> PlantTelemetrySample:
+    """Return sample with unit_ids prefixed by `run-{run_number}-` across loop iterations."""
+    prefix = f"run-{run_number}-"
+    return PlantTelemetrySample(
+        machine_id=sample.machine_id,
+        ts=sample.ts,
+        data_source=sample.data_source,
+        sensors=sample.sensors,
+        infeed_part_present=sample.infeed_part_present,
+        outfeed_blocked=sample.outfeed_blocked,
+        machine_fault_active=sample.machine_fault_active,
+        machine_setup_active=sample.machine_setup_active,
+        completed_cycles=[
+            CompletedCycleSignal(
+                machine_id=c.machine_id,
+                unit_id=f"{prefix}{c.unit_id}" if c.unit_id is not None else None,
+                started_ts=c.started_ts,
+                ended_ts=c.ended_ts,
+                cycle_ms=c.cycle_ms,
+                ideal_ms=c.ideal_ms,
+            )
+            for c in sample.completed_cycles
+        ],
+        unit_starts=[
+            UnitStartedSignal(
+                machine_id=u.machine_id,
+                unit_id=f"{prefix}{u.unit_id}" if u.unit_id is not None else None,
+                started_ts=u.started_ts,
+            )
+            for u in sample.unit_starts
+        ],
+        current_unit_id=(
+            f"{prefix}{sample.current_unit_id}" if sample.current_unit_id is not None else None
+        ),
+        current_unit_started_ts=sample.current_unit_started_ts,
+    )
+
+
 def run_plant_mqtt_service(
     *,
     line_config_path: Path,
@@ -87,21 +127,24 @@ def run_plant_mqtt_service(
     loop: bool = False,
     stop_event: threading.Event | None = None,
     raw_qos: int = 1,
+    sample_queues: Mapping[str, queue.SimpleQueue[PlantTelemetrySample]] | None = None,
 ) -> None:
-    """Stream raw sensor ticks over MQTT at `tick_ms / speed` cadence."""
+    """Stream raw sensor ticks over MQTT (or in-process queues when provided) at 1x cadence."""
     line_cfg = load_line_config(line_config_path)
     scenario = load_scenario_config(scenario_path)
     stop_flag = stop_event or threading.Event()
 
-    client = mqtt.Client(
-        callback_api_version=CallbackAPIVersion.VERSION2,
-        client_id=f"plant-{line_cfg.line_id}",
-        clean_session=True,
-        protocol=mqtt.MQTTv311,
-        reconnect_on_failure=True,
-    )
-    client.connect_async(mqtt_host, mqtt_port, keepalive=30)
-    client.loop_start()
+    client: mqtt.Client | None = None
+    if sample_queues is None:
+        client = mqtt.Client(
+            callback_api_version=CallbackAPIVersion.VERSION2,
+            client_id=f"plant-{line_cfg.line_id}",
+            clean_session=True,
+            protocol=mqtt.MQTTv311,
+            reconnect_on_failure=True,
+        )
+        client.connect_async(mqtt_host, mqtt_port, keepalive=30)
+        client.loop_start()
 
     try:
         iteration = 0
@@ -121,21 +164,32 @@ def run_plant_mqtt_service(
             for _, samples in sim.iter_ticks():
                 if stop_flag.is_set():
                     break
-                for sample in samples:
-                    topic = raw_telemetry_topic(line_cfg.line_id, sample.machine_id)
-                    payload = _serialize_sample(sample, run_number=iteration)
-                    client.publish(topic, payload=payload, qos=raw_qos, retain=False)
+                if sample_queues is not None:
+                    for sample in samples:
+                        target_q = sample_queues.get(sample.machine_id)
+                        if target_q is not None:
+                            target_q.put(_with_run_prefix(sample, run_number=iteration))
+                else:
+                    assert client is not None
+                    for sample in samples:
+                        topic = raw_telemetry_topic(line_cfg.line_id, sample.machine_id)
+                        payload = _serialize_sample(sample, run_number=iteration)
+                        client.publish(topic, payload=payload, qos=raw_qos, retain=False)
                 next_wall += tick_interval_s
-                sleep_s = next_wall - time.monotonic()
+                now_wall = time.monotonic()
+                sleep_s = next_wall - now_wall
                 if sleep_s > 0:
                     stop_flag.wait(sleep_s)
+                elif sleep_s < -tick_interval_s:
+                    next_wall = now_wall
 
             iteration += 1
             if not loop:
                 break
     finally:
-        client.disconnect()
-        client.loop_stop()
+        if client is not None:
+            client.disconnect()
+            client.loop_stop()
 
 
 def main(argv: list[str] | None = None) -> int:

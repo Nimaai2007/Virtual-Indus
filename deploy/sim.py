@@ -7,6 +7,7 @@ import functools
 import inspect
 import logging
 import os
+import queue
 import signal
 import sys
 import threading
@@ -21,6 +22,7 @@ if str(_REPO_ROOT) not in sys.path:
 from contracts import LineConfig, load_line_config  # noqa: E402
 from edge.runner import run_edge_service  # noqa: E402
 from plant.service import run_plant_mqtt_service  # noqa: E402
+from plant.telemetry import PlantTelemetrySample  # noqa: E402
 
 logger = logging.getLogger("deploy.sim")
 
@@ -81,8 +83,14 @@ def run_sim_threads(
 
     machine_ids = [m.id for m in line_cfg.ordered_machines()]
     logger.info("Starting %d edge agent threads: %s", len(machine_ids), machine_ids)
-    accepts_ready_event = "ready_event" in inspect.signature(run_edge_service).parameters
-    accepts_edge_raw_qos = "raw_qos" in inspect.signature(run_edge_service).parameters
+    edge_params = inspect.signature(run_edge_service).parameters
+    plant_params = inspect.signature(run_plant_mqtt_service).parameters
+    accepts_ready_event = "ready_event" in edge_params
+    accepts_edge_raw_qos = "raw_qos" in edge_params
+    use_inproc_queues = "sample_queue" in edge_params and "sample_queues" in plant_params
+    sample_queues: dict[str, queue.SimpleQueue[PlantTelemetrySample]] | None = (
+        {mid: queue.SimpleQueue() for mid in machine_ids} if use_inproc_queues else None
+    )
     ready_events: list[threading.Event] = []
     for mid in machine_ids:
         outbox_path = outbox_dir / f"outbox_{mid}.sqlite3"
@@ -100,6 +108,8 @@ def run_sim_threads(
             edge_kwargs["ready_event"] = ready_evt
         if accepts_edge_raw_qos:
             edge_kwargs["raw_qos"] = 0
+        if sample_queues is not None:
+            edge_kwargs["sample_queue"] = sample_queues[mid]
         _spawn(
             f"edge-{mid}",
             functools.partial(run_edge_service, **edge_kwargs),
@@ -132,8 +142,10 @@ def run_sim_threads(
             "loop": loop,
             "stop_event": stop_flag,
         }
-        if "raw_qos" in inspect.signature(run_plant_mqtt_service).parameters:
+        if "raw_qos" in plant_params:
             plant_kwargs["raw_qos"] = 0
+        if sample_queues is not None:
+            plant_kwargs["sample_queues"] = sample_queues
         _spawn(
             "plant",
             functools.partial(run_plant_mqtt_service, **plant_kwargs),

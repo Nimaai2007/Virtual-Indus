@@ -75,6 +75,9 @@ def write_mosquitto_config(conf_path: Path, *, host: str = "127.0.0.1", port: in
                 "persistence false",
                 "max_queued_messages 250000",
                 "log_dest stdout",
+                # Hide noise from non-MQTT connections; remove temporarily
+                # when debugging MQTT client connections.
+                "connection_messages false",
                 "",
             ]
         ),
@@ -158,7 +161,7 @@ def _terminate_children(processes: list[tuple[str, subprocess.Popen[Any]]]) -> N
             with contextlib.suppress(OSError):
                 proc.terminate()
 
-    deadline = time.monotonic() + 8.0
+    deadline = time.monotonic() + 12.0
     for name, proc in reversed(processes):
         if proc.poll() is not None:
             continue
@@ -327,6 +330,8 @@ def supervise() -> int:
                     core_url,
                     "--audit-db",
                     str(reasoner_db),
+                    "--poll-interval",
+                    "5.0",
                 ],
             )
             _wait_ready(
@@ -334,8 +339,8 @@ def supervise() -> int:
                 check_fn=lambda: _check_http_ok(http_client, f"{reasoner_url}/health"),
                 processes=processes,
                 shutdown_check=lambda: shutdown_requested,
-                timeout_s=150.0,
-                probe_interval_s=1.0,
+                timeout_s=240.0,
+                probe_interval_s=2.0,
             )
 
         logger.info("All 4 services started and ready; entering supervision loop")

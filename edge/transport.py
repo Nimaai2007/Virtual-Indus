@@ -156,7 +156,7 @@ class MqttOutboxPublisher:
                 self._wake_event.wait(timeout=0.05)
                 self._wake_event.clear()
                 continue
-            self._wake_event.wait(timeout=0.5)
+            self._wake_event.wait(timeout=2.0)
             self._wake_event.clear()
 
     def _on_connect(

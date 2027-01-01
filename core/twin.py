@@ -322,6 +322,8 @@ class TwinState:
                         skew_ms=skew,
                     )
                 )
+                if len(self.clock_skew_alerts) > 100:
+                    del self.clock_skew_alerts[:-100]
             elif is_live_hb:
                 track.clock_skew_ms = skew
                 track.clock_skew_flagged = False

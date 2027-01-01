@@ -626,6 +626,7 @@ def test_deploy_start_cleanup_and_mosquitto_config(tmp_path: Path) -> None:
     assert "listener 1883 127.0.0.1" in text
     assert "persistence false" in text
     assert "log_dest stdout" in text
+    assert "connection_messages false" in text
 
 
 def test_core_state_change_still_works_when_admin_token_unset(tmp_path: Path) -> None:
@@ -650,3 +651,27 @@ def test_core_state_change_still_works_when_admin_token_unset(tmp_path: Path) ->
         )
         assert r.status_code == 200
         assert client.post("/flush").status_code == 200
+
+
+def test_with_run_prefix_matches_serialize_sample_unit_ids() -> None:
+    import json
+
+    from plant import service as plant_service
+
+    cfg = load_line_config(LINE_YAML)
+    sc = load_scenario_config(ROOT_DIR / "scenarios" / "s0_healthy.yaml")
+    sample = next(
+        s
+        for _, samples in PlantSimulator(cfg, sc).iter_ticks()
+        for s in samples
+        if s.completed_cycles
+    )
+    prefixed = plant_service._with_run_prefix(sample, run_number=3)
+    serialized = json.loads(plant_service._serialize_sample(sample, run_number=3))
+    assert prefixed.current_unit_id == serialized["current_unit_id"]
+    assert [c.unit_id for c in prefixed.completed_cycles] == [
+        c["unit_id"] for c in serialized["completed_cycles"]
+    ]
+    assert [u.unit_id for u in prefixed.unit_starts] == [
+        u["unit_id"] for u in serialized["unit_starts"]
+    ]

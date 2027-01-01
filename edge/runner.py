@@ -7,6 +7,7 @@ import contextlib
 import json
 import logging
 import os
+import queue
 import signal
 import threading
 import time
@@ -102,6 +103,7 @@ def run_edge_service(
     stop_event: threading.Event | None = None,
     ready_event: threading.Event | None = None,
     raw_qos: int = 1,
+    sample_queue: queue.SimpleQueue[PlantTelemetrySample] | None = None,
 ) -> None:
     """Run one EdgeAgent instance connected to MQTT until stop_event is set."""
     stop_flag = stop_event or threading.Event()
@@ -123,6 +125,44 @@ def run_edge_service(
     last_raw_wall_ms = int(time.time() * 1000)
     last_sample_ts: int | None = None
     sample_lock = threading.Lock()
+
+    if sample_queue is not None:
+        publisher.start()
+        try:
+            while not stop_flag.is_set() and not publisher.connected:
+                stop_flag.wait(0.05)
+            if ready_event is not None and not stop_flag.is_set():
+                ready_event.set()
+            last_raw_wall_ms = int(time.time() * 1000)
+            while not stop_flag.is_set():
+                got_sample = False
+                try:
+                    sample = sample_queue.get(timeout=0.5)
+                    got_sample = True
+                    while True:
+                        last_raw_wall_ms = int(time.time() * 1000)
+                        last_sample_ts = sample.ts
+                        agent.process_sample(sample)
+                        if stop_flag.is_set():
+                            break
+                        try:
+                            sample = sample_queue.get_nowait()
+                        except queue.Empty:
+                            break
+                except queue.Empty:
+                    pass
+                if not got_sample and not stop_flag.is_set():
+                    now_wall_ms = int(time.time() * 1000)
+                    idle_ms = now_wall_ms - last_raw_wall_ms
+                    if idle_ms >= line_config.edge.heartbeat_interval_ms:
+                        base_ts = (
+                            last_sample_ts + idle_ms if last_sample_ts is not None else now_wall_ms
+                        )
+                        agent.tick_clock(base_ts)
+        finally:
+            publisher.stop()
+            outbox.close()
+        return
 
     sub_client = mqtt.Client(
         callback_api_version=CallbackAPIVersion.VERSION2,
