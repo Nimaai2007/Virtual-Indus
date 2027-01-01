@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import threading
-import time
 from typing import Any, Protocol
 
 import paho.mqtt.client as mqtt
@@ -46,6 +45,7 @@ class MqttOutboxPublisher:
         self._inflight_mids: dict[int, str] = {}
         self._inflight_event_ids: set[str] = set()
         self._early_acked_mids: set[int] = set()
+        self._has_backlog = False
         self._wake_event = threading.Event()
         self._stop_event = threading.Event()
         self._worker_thread: threading.Thread | None = None
@@ -106,8 +106,10 @@ class MqttOutboxPublisher:
 
         candidates = self._outbox.peek_batch(limit=max(batch_size, available_slots * 2))
         sent = 0
+        has_backlog = False
         for rec in candidates:
             if sent >= available_slots:
+                has_backlog = True
                 break
             if rec.event_id in inflight_ids:
                 continue
@@ -140,15 +142,21 @@ class MqttOutboxPublisher:
             if acked_early:
                 self._outbox.delete_acked(rec.event_id)
             sent += 1
+        with self._lock:
+            self._has_backlog = has_backlog or sent >= available_slots
         return sent
 
     def _drain_loop(self) -> None:
         while not self._stop_event.is_set():
-            sent = self.flush_once()
-            if sent > 0 and self._outbox.pending_count() > 0:
-                time.sleep(0.005)
+            self.flush_once()
+            with self._lock:
+                backlog = self._has_backlog
+            if backlog:
+                # Only re-check promptly when there is an unsent backlog queued behind inflight slots.
+                self._wake_event.wait(timeout=0.05)
+                self._wake_event.clear()
                 continue
-            self._wake_event.wait(timeout=0.1)
+            self._wake_event.wait(timeout=0.5)
             self._wake_event.clear()
 
     def _on_connect(
@@ -200,4 +208,7 @@ class MqttOutboxPublisher:
                 self._early_acked_mids.add(mid)
         if event_id is not None:
             self._outbox.delete_acked(event_id)
-            self._wake_event.set()
+            with self._lock:
+                backlog = self._has_backlog
+            if backlog:
+                self._wake_event.set()

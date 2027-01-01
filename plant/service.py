@@ -9,7 +9,6 @@ import os
 import signal
 import threading
 import time
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -41,15 +40,40 @@ def _next_simulation_start(previous_end_ts: int, tick_ms: int) -> int:
 
 
 def _serialize_sample(sample: PlantTelemetrySample, *, run_number: int) -> str:
-    payload = asdict(sample)
-    for cycle in payload["completed_cycles"]:
-        if cycle["unit_id"] is not None:
-            cycle["unit_id"] = f"run-{run_number}-{cycle['unit_id']}"
-    for unit_start in payload["unit_starts"]:
-        if unit_start["unit_id"] is not None:
-            unit_start["unit_id"] = f"run-{run_number}-{unit_start['unit_id']}"
-    if payload["current_unit_id"] is not None:
-        payload["current_unit_id"] = f"run-{run_number}-{payload['current_unit_id']}"
+    prefix = f"run-{run_number}-"
+    payload = {
+        "machine_id": sample.machine_id,
+        "ts": sample.ts,
+        "data_source": sample.data_source,
+        "sensors": sample.sensors,
+        "infeed_part_present": sample.infeed_part_present,
+        "outfeed_blocked": sample.outfeed_blocked,
+        "machine_fault_active": sample.machine_fault_active,
+        "machine_setup_active": sample.machine_setup_active,
+        "completed_cycles": [
+            {
+                "machine_id": c.machine_id,
+                "unit_id": f"{prefix}{c.unit_id}" if c.unit_id is not None else None,
+                "started_ts": c.started_ts,
+                "ended_ts": c.ended_ts,
+                "cycle_ms": c.cycle_ms,
+                "ideal_ms": c.ideal_ms,
+            }
+            for c in sample.completed_cycles
+        ],
+        "unit_starts": [
+            {
+                "machine_id": u.machine_id,
+                "unit_id": f"{prefix}{u.unit_id}" if u.unit_id is not None else None,
+                "started_ts": u.started_ts,
+            }
+            for u in sample.unit_starts
+        ],
+        "current_unit_id": (
+            f"{prefix}{sample.current_unit_id}" if sample.current_unit_id is not None else None
+        ),
+        "current_unit_started_ts": sample.current_unit_started_ts,
+    }
     return json.dumps(payload, separators=(",", ":"))
 
 
@@ -62,6 +86,7 @@ def run_plant_mqtt_service(
     speed: float = 1.0,
     loop: bool = False,
     stop_event: threading.Event | None = None,
+    raw_qos: int = 1,
 ) -> None:
     """Stream raw sensor ticks over MQTT at `tick_ms / speed` cadence."""
     line_cfg = load_line_config(line_config_path)
@@ -99,7 +124,7 @@ def run_plant_mqtt_service(
                 for sample in samples:
                     topic = raw_telemetry_topic(line_cfg.line_id, sample.machine_id)
                     payload = _serialize_sample(sample, run_number=iteration)
-                    client.publish(topic, payload=payload, qos=1, retain=False)
+                    client.publish(topic, payload=payload, qos=raw_qos, retain=False)
                 next_wall += tick_interval_s
                 sleep_s = next_wall - time.monotonic()
                 if sleep_s > 0:

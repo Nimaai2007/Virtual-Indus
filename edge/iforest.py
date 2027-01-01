@@ -50,9 +50,9 @@ def _build_tree(
     if depth >= max_depth or n_samples <= 1:
         return _IsoNode(size=n_samples)
 
-    mins = np.min(X, axis=0)
-    maxs = np.max(X, axis=0)
-    valid_features = np.flatnonzero((maxs - mins) > 1e-12)
+    mins = X.min(axis=0)
+    maxs = X.max(axis=0)
+    valid_features = np.nonzero((maxs - mins) > 1e-12)[0]
     if valid_features.size == 0:
         return _IsoNode(size=n_samples)
 
@@ -93,6 +93,36 @@ def _path_lengths_batch(
     _path_lengths_batch(node.right, X, depth + 1, out, indices[~go_left])
 
 
+def _flatten_tree(
+    root: _IsoNode,
+) -> tuple[tuple[int, ...], tuple[float, ...], tuple[int, ...], tuple[int, ...]]:
+    """Compile a recursive _IsoNode tree into flat arrays for zero-allocation inference."""
+    feats: list[int] = []
+    vals: list[float] = []
+    lefts: list[int] = []
+    rights: list[int] = []
+
+    def _visit(node: _IsoNode, depth: int) -> int:
+        idx = len(feats)
+        if node.is_leaf:
+            feats.append(-1)
+            vals.append(float(depth) + _c_factor(node.size))
+            lefts.append(-1)
+            rights.append(-1)
+            return idx
+        assert node.left is not None and node.right is not None
+        feats.append(node.split_feature)
+        vals.append(node.split_value)
+        lefts.append(0)
+        rights.append(0)
+        lefts[idx] = _visit(node.left, depth + 1)
+        rights[idx] = _visit(node.right, depth + 1)
+        return idx
+
+    _visit(root, 0)
+    return (tuple(feats), tuple(vals), tuple(lefts), tuple(rights))
+
+
 class NumpyIsolationForest:
     """Pure NumPy Isolation Forest supporting fit, anomaly scoring, and prediction."""
 
@@ -116,6 +146,9 @@ class NumpyIsolationForest:
         self.seed = seed
 
         self._trees: list[_IsoNode] = []
+        self._flat_trees: list[
+            tuple[tuple[int, ...], tuple[float, ...], tuple[int, ...], tuple[int, ...]]
+        ] = []
         self._sample_size: int = 0
         self._n_features: int = 0
         self._feature_mean: NDArray[np.float64] | None = None
@@ -148,10 +181,13 @@ class NumpyIsolationForest:
         rng = np.random.Generator(np.random.PCG64(self.seed))
 
         self._trees = []
+        self._flat_trees = []
         for _ in range(self.n_estimators):
             replace = n_samples < psi
             idx = rng.choice(n_samples, size=psi, replace=replace)
-            self._trees.append(_build_tree(X_scaled[idx], 0, max_depth, rng))
+            tree = _build_tree(X_scaled[idx], 0, max_depth, rng)
+            self._trees.append(tree)
+            self._flat_trees.append(_flatten_tree(tree))
 
         train_scores = self.score_samples(arr)
         self.baseline_score_ = float(np.mean(train_scores))
@@ -172,18 +208,39 @@ class NumpyIsolationForest:
 
         X_scaled = (arr - self._feature_mean) / self._feature_scale
         n = X_scaled.shape[0]
-        total_depth = np.zeros(n, dtype=np.float64)
+        c_psi = _c_factor(self._sample_size)
+        if c_psi <= 0.0:
+            return np.full(n, 0.5, dtype=np.float64)
+
+        flat_trees = self._flat_trees
+        if flat_trees and n <= 1024:
+            inv_n_trees = 1.0 / float(len(flat_trees))
+            out_scores = [0.0] * n
+            rows = X_scaled.tolist()
+            for r_i, row in enumerate(rows):
+                depth_sum = 0.0
+                for feats, vals, lefts, rights in flat_trees:
+                    node_idx = 0
+                    while True:
+                        feat = feats[node_idx]
+                        if feat < 0:
+                            depth_sum += vals[node_idx]
+                            break
+                        node_idx = (
+                            lefts[node_idx] if row[feat] < vals[node_idx] else rights[node_idx]
+                        )
+                out_scores[r_i] = math.pow(2.0, -(depth_sum * inv_n_trees) / c_psi)
+            return np.asarray(out_scores, dtype=np.float64)
+
+        total_depth_arr = np.zeros(n, dtype=np.float64)
         all_idx = np.arange(n, dtype=np.intp)
         buf = np.empty(n, dtype=np.float64)
 
         for tree in self._trees:
             _path_lengths_batch(tree, X_scaled, 0, buf, all_idx)
-            total_depth += buf
+            total_depth_arr += buf
 
-        avg_depth = total_depth / float(len(self._trees))
-        c_psi = _c_factor(self._sample_size)
-        if c_psi <= 0.0:
-            return np.full(n, 0.5, dtype=np.float64)
+        avg_depth = total_depth_arr / float(len(self._trees))
         scores: NDArray[np.float64] = np.power(2.0, -avg_depth / c_psi)
         return scores
 
@@ -253,14 +310,14 @@ class MachineIsolationDetector:
         rng = np.random.Generator(np.random.PCG64(seed))
         n_windows = 240
         n_samples_per_win = max(10, int(window_ms / max(1, sample_interval_ms)))
-        timestamps = np.arange(n_samples_per_win, dtype=np.float64) * float(sample_interval_ms)
+        timestamps = [i * sample_interval_ms for i in range(n_samples_per_win)]
 
         rows: list[list[float]] = []
         for _ in range(n_windows):
             vec: list[float] = []
             for sensor in machine_config.sensors:
                 std = max(sensor.noise_std, 1e-4)
-                vals = rng.normal(loc=sensor.nominal, scale=std, size=n_samples_per_win)
+                vals = rng.normal(loc=sensor.nominal, scale=std, size=n_samples_per_win).tolist()
                 stats = compute_signal_features(timestamps, vals)
                 vec.extend(stats.as_tuple())
             rows.append(vec)

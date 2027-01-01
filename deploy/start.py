@@ -91,9 +91,7 @@ def _check_tcp(host: str, port: int) -> bool:
         return False
 
 
-def _check_http_ok(
-    client: httpx.Client, url: str, *, require_key: str | None = None
-) -> bool:
+def _check_http_ok(client: httpx.Client, url: str, *, require_key: str | None = None) -> bool:
     try:
         resp = client.get(url, timeout=2.0)
         if resp.status_code != 200:
@@ -102,6 +100,23 @@ def _check_http_ok(
             data = resp.json()
             return bool(data.get(require_key))
         return True
+    except Exception:
+        return False
+
+
+def _check_sim_live(client: httpx.Client, core_url: str) -> bool:
+    """Confirm plant + all edge machines are live (beyond initial UNKNOWN/calibration)."""
+    try:
+        resp = client.get(f"{core_url}/state", timeout=2.0)
+        if resp.status_code != 200:
+            return False
+        data = resp.json()
+        machines = data.get("machines") or []
+        return (
+            len(machines) > 0
+            and int(data.get("total_events_applied", 0)) > 0
+            and all(str(m.get("state", "UNKNOWN")) != "UNKNOWN" for m in machines)
+        )
     except Exception:
         return False
 
@@ -290,9 +305,7 @@ def supervise() -> int:
             )
             _wait_ready(
                 description="sim (initial events flowing to core)",
-                check_fn=lambda: _check_http_ok(
-                    http_client, f"{core_url}/health", require_key="events_logged"
-                ),
+                check_fn=lambda: _check_sim_live(http_client, core_url),
                 processes=processes,
                 shutdown_check=lambda: shutdown_requested,
                 timeout_s=180.0,
@@ -321,7 +334,7 @@ def supervise() -> int:
                 check_fn=lambda: _check_http_ok(http_client, f"{reasoner_url}/health"),
                 processes=processes,
                 shutdown_check=lambda: shutdown_requested,
-                timeout_s=90.0,
+                timeout_s=150.0,
                 probe_interval_s=1.0,
             )
 

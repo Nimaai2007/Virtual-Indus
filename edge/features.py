@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -32,7 +33,58 @@ def compute_signal_features(
     timestamps_ms: Sequence[int] | NDArray[np.float64],
     values: Sequence[float] | NDArray[np.float64],
 ) -> SignalWindowStats:
-    """Compute (mean, RMS, peak, excess kurtosis, OLS slope/sec) in NumPy."""
+    """Compute (mean, RMS, peak, excess kurtosis, OLS slope/sec)."""
+    if not isinstance(values, np.ndarray) and not isinstance(timestamps_ms, np.ndarray):
+        n = len(values)
+        if n == 0 or len(timestamps_ms) != n:
+            raise ValueError("timestamps_ms and values must be non-empty and equal length.")
+        s = 0.0
+        sq = 0.0
+        peak = 0.0
+        t0 = float(timestamps_ms[0])
+        t_vals: list[float] = []
+        ts_sum = 0.0
+        vals_f: list[float] = []
+        for idx in range(n):
+            fv = float(values[idx])
+            if not math.isfinite(fv):
+                raise ValueError("Signal window contains non-finite values.")
+            vals_f.append(fv)
+            s += fv
+            sq += fv * fv
+            av = fv if fv >= 0.0 else -fv
+            if av > peak:
+                peak = av
+            tf = (float(timestamps_ms[idx]) - t0) * 0.001
+            t_vals.append(tf)
+            ts_sum += tf
+
+        mean = s / n
+        rms = math.sqrt(sq / n)
+        t_mean = ts_sum / n
+        m2 = 0.0
+        m4 = 0.0
+        t_denom = 0.0
+        cov = 0.0
+        for idx in range(n):
+            c = vals_f[idx] - mean
+            c2 = c * c
+            m2 += c2
+            m4 += c2 * c2
+            tc = t_vals[idx] - t_mean
+            t_denom += tc * tc
+            cov += tc * c
+        var = m2 / n
+        kurtosis = 0.0 if var < 1e-12 else (m4 / n) / (var * var) - 3.0
+        slope = 0.0 if t_denom < 1e-12 else cov / t_denom
+        return SignalWindowStats(
+            mean=mean,
+            rms=rms,
+            peak=peak,
+            kurtosis=kurtosis,
+            slope=slope,
+        )
+
     arr = np.asarray(values, dtype=np.float64)
     ts_arr = np.asarray(timestamps_ms, dtype=np.float64)
     if arr.size == 0 or ts_arr.size != arr.size:
@@ -100,18 +152,49 @@ class RollingWindowFeatureBuffer:
             while buf and buf[0][0] < cutoff:
                 buf.popleft()
             val = sensors.get(name)
-            if val is not None and np.isfinite(val):
-                buf.append((ts, float(val)))
+            if val is not None:
+                fv = float(val)
+                if math.isfinite(fv):
+                    buf.append((ts, fv))
 
     def extract_vector(self) -> NDArray[np.float64] | None:
         """Return 1D feature vector if all sensors have >= `min_samples`, else None."""
         feats: list[float] = []
         for name in self._sensor_names:
             buf = self._buffers[name]
-            if len(buf) < self._min_samples:
+            n = len(buf)
+            if n < self._min_samples:
                 return None
-            ts_list = [item[0] for item in buf]
-            val_list = [item[1] for item in buf]
-            stats = compute_signal_features(ts_list, val_list)
-            feats.extend(stats.as_tuple())
+            s = 0.0
+            sq = 0.0
+            peak = 0.0
+            t0 = float(buf[0][0])
+            ts_sum = 0.0
+            for t, fv in buf:
+                s += fv
+                sq += fv * fv
+                av = fv if fv >= 0.0 else -fv
+                if av > peak:
+                    peak = av
+                ts_sum += (float(t) - t0) * 0.001
+
+            mean = s / n
+            rms = math.sqrt(sq / n)
+            t_mean = ts_sum / n
+            m2 = 0.0
+            m4 = 0.0
+            t_denom = 0.0
+            cov = 0.0
+            for t, fv in buf:
+                c = fv - mean
+                c2 = c * c
+                m2 += c2
+                m4 += c2 * c2
+                tc = (float(t) - t0) * 0.001 - t_mean
+                t_denom += tc * tc
+                cov += tc * c
+            var = m2 / n
+            kurtosis = 0.0 if var < 1e-12 else (m4 / n) / (var * var) - 3.0
+            slope = 0.0 if t_denom < 1e-12 else cov / t_denom
+            feats.extend((mean, rms, peak, kurtosis, slope))
         return np.asarray(feats, dtype=np.float64)

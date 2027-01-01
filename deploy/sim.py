@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import inspect
 import logging
 import os
 import signal
@@ -80,19 +81,41 @@ def run_sim_threads(
 
     machine_ids = [m.id for m in line_cfg.ordered_machines()]
     logger.info("Starting %d edge agent threads: %s", len(machine_ids), machine_ids)
+    accepts_ready_event = "ready_event" in inspect.signature(run_edge_service).parameters
+    accepts_edge_raw_qos = "raw_qos" in inspect.signature(run_edge_service).parameters
+    ready_events: list[threading.Event] = []
     for mid in machine_ids:
         outbox_path = outbox_dir / f"outbox_{mid}.sqlite3"
+        edge_kwargs: dict[str, Any] = {
+            "machine_id": mid,
+            "line_config": line_cfg,
+            "outbox_db_path": outbox_path,
+            "mqtt_host": mqtt_host,
+            "mqtt_port": mqtt_port,
+            "stop_event": stop_flag,
+        }
+        if accepts_ready_event:
+            ready_evt = threading.Event()
+            ready_events.append(ready_evt)
+            edge_kwargs["ready_event"] = ready_evt
+        if accepts_edge_raw_qos:
+            edge_kwargs["raw_qos"] = 0
         _spawn(
             f"edge-{mid}",
-            functools.partial(
-                run_edge_service,
-                machine_id=mid,
-                line_config=line_cfg,
-                outbox_db_path=outbox_path,
-                mqtt_host=mqtt_host,
-                mqtt_port=mqtt_port,
-                stop_event=stop_flag,
-            ),
+            functools.partial(run_edge_service, **edge_kwargs),
+        )
+
+    for idx, ready_evt in enumerate(ready_events):
+        while not stop_flag.is_set() and not ready_evt.wait(timeout=0.25):
+            for thread in threads:
+                if not thread.is_alive() and not _is_shutdown():
+                    logger.error("Detected dead thread during startup: %s", thread.name)
+                    stop_flag.set()
+                    break
+        if stop_flag.is_set():
+            break
+        logger.debug(
+            "Edge thread %s reported ready (%d/%d)", machine_ids[idx], idx + 1, len(ready_events)
         )
 
     if startup_delay_s > 0:
@@ -100,18 +123,20 @@ def run_sim_threads(
 
     if not stop_flag.is_set():
         logger.info("Starting plant MQTT thread (scenario=%s, loop=%s)", scenario_path, loop)
+        plant_kwargs: dict[str, Any] = {
+            "line_config_path": line_config_path,
+            "scenario_path": scenario_path,
+            "mqtt_host": mqtt_host,
+            "mqtt_port": mqtt_port,
+            "speed": speed,
+            "loop": loop,
+            "stop_event": stop_flag,
+        }
+        if "raw_qos" in inspect.signature(run_plant_mqtt_service).parameters:
+            plant_kwargs["raw_qos"] = 0
         _spawn(
             "plant",
-            functools.partial(
-                run_plant_mqtt_service,
-                line_config_path=line_config_path,
-                scenario_path=scenario_path,
-                mqtt_host=mqtt_host,
-                mqtt_port=mqtt_port,
-                speed=speed,
-                loop=loop,
-                stop_event=stop_flag,
-            ),
+            functools.partial(run_plant_mqtt_service, **plant_kwargs),
         )
 
     unexpected_death = False

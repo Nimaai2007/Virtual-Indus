@@ -100,6 +100,8 @@ def run_edge_service(
     mqtt_host: str,
     mqtt_port: int,
     stop_event: threading.Event | None = None,
+    ready_event: threading.Event | None = None,
+    raw_qos: int = 1,
 ) -> None:
     """Run one EdgeAgent instance connected to MQTT until stop_event is set."""
     stop_flag = stop_event or threading.Event()
@@ -139,7 +141,18 @@ def run_edge_service(
     ) -> None:
         del userdata, flags, properties
         if reason_code == 0 or not reason_code.is_failure:
-            client.subscribe(raw_topic, qos=1)
+            client.subscribe(raw_topic, qos=raw_qos)
+
+    def on_subscribe(
+        client: mqtt.Client,
+        userdata: Any,
+        mid: int,
+        reason_code_list: list[ReasonCode],
+        properties: Properties | None,
+    ) -> None:
+        del client, userdata, mid, reason_code_list, properties
+        if ready_event is not None:
+            ready_event.set()
 
     def on_message(
         client: mqtt.Client,
@@ -164,6 +177,7 @@ def run_edge_service(
                 logger.exception("Failed to persist rejected raw plant telemetry")
 
     sub_client.on_connect = on_connect
+    sub_client.on_subscribe = on_subscribe
     sub_client.on_message = on_message
 
     publisher.start()
@@ -171,6 +185,8 @@ def run_edge_service(
     sub_client.loop_start()
 
     try:
+        with sample_lock:
+            last_raw_wall_ms = int(time.time() * 1000)
         while not stop_flag.is_set():
             now_wall_ms = int(time.time() * 1000)
             with sample_lock:
@@ -180,7 +196,7 @@ def run_edge_service(
                         last_sample_ts + idle_ms if last_sample_ts is not None else now_wall_ms
                     )
                     agent.tick_clock(base_ts)
-            time.sleep(0.25)
+            stop_flag.wait(0.5)
     finally:
         with contextlib.suppress(Exception):
             sub_client.disconnect()
