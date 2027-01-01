@@ -62,6 +62,7 @@ class SqliteOutbox:
             """
         )
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_outbox_id ON outbox(id);")
+        self._acked_since_checkpoint = 0
 
     @property
     def db_path(self) -> Path:
@@ -116,13 +117,29 @@ class SqliteOutbox:
     def record_rejected_message(self, payload: bytes, error: str) -> None:
         """Persist malformed raw telemetry for diagnosis without stopping the edge loop."""
         with self._lock:
-            self._conn.execute(
-                """
-                INSERT INTO rejected_messages (received_at_ms, payload, error)
-                VALUES (?, ?, ?);
-                """,
-                (int(time.time() * 1000), sqlite3.Binary(payload), error),
-            )
+            cur = self._conn.cursor()
+            cur.execute("BEGIN IMMEDIATE;")
+            try:
+                cur.execute(
+                    """
+                    INSERT INTO rejected_messages (received_at_ms, payload, error)
+                    VALUES (?, ?, ?);
+                    """,
+                    (int(time.time() * 1000), sqlite3.Binary(payload), error),
+                )
+                cur.execute(
+                    """
+                    DELETE FROM rejected_messages
+                    WHERE rejection_id NOT IN (
+                        SELECT rejection_id FROM rejected_messages
+                        ORDER BY rejection_id DESC LIMIT 500
+                    );
+                    """
+                )
+                cur.execute("COMMIT;")
+            except Exception:
+                cur.execute("ROLLBACK;")
+                raise
 
     def list_rejected_messages(self) -> list[dict[str, str]]:
         """Return rejected telemetry payloads in arrival order."""
@@ -177,4 +194,9 @@ class SqliteOutbox:
             except Exception:
                 cur.execute("ROLLBACK;")
                 raise
+            if deleted:
+                self._acked_since_checkpoint += 1
+                if self._acked_since_checkpoint >= 500:
+                    self._acked_since_checkpoint = 0
+                    self._conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
         return deleted

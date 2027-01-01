@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -139,6 +140,21 @@ class SqliteEventLog:
                 payload BLOB NOT NULL,
                 error TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS sequence_watermarks (
+                machine_id TEXT NOT NULL,
+                boot_id TEXT NOT NULL,
+                next_expected_seq INTEGER NOT NULL,
+                PRIMARY KEY (machine_id, boot_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS pruned_sequence_gaps (
+                gap_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                machine_id TEXT NOT NULL,
+                boot_id TEXT NOT NULL,
+                missing_from INTEGER NOT NULL,
+                missing_to INTEGER NOT NULL
+            );
             """
         )
 
@@ -216,34 +232,297 @@ class SqliteEventLog:
     def sequence_gaps(self) -> list[dict[str, int | str]]:
         """Return missing sequence ranges grouped by machine and edge boot session."""
         with self._lock:
-            rows = self._conn.execute(
+            pruned_rows = self._conn.execute(
+                """
+                SELECT machine_id, boot_id, missing_from, missing_to
+                FROM pruned_sequence_gaps
+                ORDER BY gap_id ASC;
+                """
+            ).fetchall()
+            watermark_rows = self._conn.execute(
+                """
+                SELECT machine_id, boot_id, next_expected_seq
+                FROM sequence_watermarks;
+                """
+            ).fetchall()
+            watermarks: dict[tuple[str, str], int] = {
+                (str(r[0]), str(r[1])): int(r[2]) for r in watermark_rows
+            }
+            gaps: list[dict[str, int | str]] = [
+                {
+                    "machine_id": str(r[0]),
+                    "boot_id": str(r[1]),
+                    "missing_from": int(r[2]),
+                    "missing_to": int(r[3]),
+                }
+                for r in pruned_rows
+            ]
+
+            cur = self._conn.execute(
                 """
                 SELECT machine_id, boot_id, seq
                 FROM event_log
                 ORDER BY machine_id ASC, boot_id ASC, seq ASC;
                 """
-            ).fetchall()
-
-        gaps: list[dict[str, int | str]] = []
-        active_key: tuple[str, str] | None = None
-        expected_seq = 1
-        for row in rows:
-            machine_id, boot_id, seq = str(row[0]), str(row[1]), int(row[2])
-            key = (machine_id, boot_id)
-            if key != active_key:
-                active_key = key
-                expected_seq = 1
-            if seq > expected_seq:
-                gaps.append(
-                    {
-                        "machine_id": machine_id,
-                        "boot_id": boot_id,
-                        "missing_from": expected_seq,
-                        "missing_to": seq - 1,
-                    }
-                )
-            expected_seq = max(expected_seq, seq + 1)
+            )
+            active_key: tuple[str, str] | None = None
+            expected_seq = 1
+            for row in cur:
+                machine_id, boot_id, seq = str(row[0]), str(row[1]), int(row[2])
+                key = (machine_id, boot_id)
+                if key != active_key:
+                    active_key = key
+                    expected_seq = watermarks.get(key, 1)
+                if seq > expected_seq:
+                    gaps.append(
+                        {
+                            "machine_id": machine_id,
+                            "boot_id": boot_id,
+                            "missing_from": expected_seq,
+                            "missing_to": seq - 1,
+                        }
+                    )
+                expected_seq = max(expected_seq, seq + 1)
         return gaps
+
+    def iter_ordered_events_stream(
+        self,
+        *,
+        after_key: OrderKey | None = None,
+        batch_size: int = 500,
+    ) -> Iterator[StoredEventRecord]:
+        """Yield logged events in canonical `(ts, machine_id, seq)` order in bounded chunks."""
+        cursor_key = after_key
+        while True:
+            with self._lock:
+                if cursor_key is None:
+                    rows = self._conn.execute(
+                        """
+                        SELECT event_id, ts, machine_id, seq, boot_id,
+                               event_type, ingest_ts, raw_json
+                        FROM event_log
+                        ORDER BY ts ASC, machine_id ASC, seq ASC
+                        LIMIT ?;
+                        """,
+                        (batch_size,),
+                    ).fetchall()
+                else:
+                    a_ts, a_mid, a_seq = cursor_key
+                    rows = self._conn.execute(
+                        """
+                        SELECT event_id, ts, machine_id, seq, boot_id,
+                               event_type, ingest_ts, raw_json
+                        FROM event_log
+                        WHERE (ts > ?)
+                           OR (ts = ? AND machine_id > ?)
+                           OR (ts = ? AND machine_id = ? AND seq > ?)
+                        ORDER BY ts ASC, machine_id ASC, seq ASC
+                        LIMIT ?;
+                        """,
+                        (a_ts, a_ts, a_mid, a_ts, a_mid, a_seq, batch_size),
+                    ).fetchall()
+            if not rows:
+                break
+            for r in rows:
+                rec = StoredEventRecord(
+                    event_id=str(r[0]),
+                    ts=int(r[1]),
+                    machine_id=str(r[2]),
+                    seq=int(r[3]),
+                    boot_id=str(r[4]),
+                    event_type=str(r[5]),
+                    ingest_ts=int(r[6]) if r[6] is not None else None,
+                    event=parse_event_json(str(r[7])),
+                )
+                cursor_key = (rec.ts, rec.machine_id, rec.seq)
+                yield rec
+            if len(rows) < batch_size:
+                break
+
+    def latest_snapshot(self) -> StoredSnapshot | None:
+        """Return the newest persisted state snapshot or None."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT snapshot_id, at_ts, at_machine_id, at_seq, events_applied, state_json
+                FROM twin_snapshots
+                ORDER BY at_ts DESC, at_machine_id DESC, at_seq DESC
+                LIMIT 1;
+                """
+            ).fetchone()
+        if row is None:
+            return None
+        return StoredSnapshot(
+            snapshot_id=int(row[0]),
+            at_ts=int(row[1]),
+            at_machine_id=str(row[2]),
+            at_seq=int(row[3]),
+            events_applied=int(row[4]),
+            state_json=str(row[5]),
+        )
+
+    def has_unit_visits(self) -> bool:
+        """Return True if at least one row exists in `unit_visits`."""
+        with self._lock:
+            row = self._conn.execute("SELECT 1 FROM unit_visits LIMIT 1;").fetchone()
+        return row is not None
+
+    def prune_old_records(
+        self,
+        *,
+        max_events: int = 12_000,
+        keep_events: int = 10_000,
+        keep_resolved_incidents: int = 100,
+        max_rejected: int = 500,
+    ) -> int:
+        """Prune old SQLite rows strictly preceding the latest snapshot safely across restarts."""
+        pruned_events = 0
+        with self._lock:
+            count_row = self._conn.execute("SELECT COUNT(*) FROM event_log;").fetchone()
+            total_events = int(count_row[0]) if count_row else 0
+
+            cut_key: OrderKey | None = None
+            if total_events > max_events:
+                snap_row = self._conn.execute(
+                    """
+                    SELECT at_ts, at_machine_id, at_seq
+                    FROM twin_snapshots
+                    ORDER BY at_ts DESC, at_machine_id DESC, at_seq DESC
+                    LIMIT 1;
+                    """
+                ).fetchone()
+                keep_row = self._conn.execute(
+                    """
+                    SELECT ts, machine_id, seq
+                    FROM event_log
+                    ORDER BY ts DESC, machine_id DESC, seq DESC
+                    LIMIT 1 OFFSET ?;
+                    """,
+                    (max(0, keep_events - 1),),
+                ).fetchone()
+                if snap_row is not None and keep_row is not None:
+                    snap_key: OrderKey = (int(snap_row[0]), str(snap_row[1]), int(snap_row[2]))
+                    keep_key: OrderKey = (int(keep_row[0]), str(keep_row[1]), int(keep_row[2]))
+                    cut_key = min(snap_key, keep_key)
+
+            cur = self._conn.cursor()
+            cur.execute("BEGIN IMMEDIATE;")
+            try:
+                if cut_key is not None:
+                    c_ts, c_mid, c_seq = cut_key
+                    wm_rows = cur.execute(
+                        "SELECT machine_id, boot_id, next_expected_seq FROM sequence_watermarks;"
+                    ).fetchall()
+                    watermarks: dict[tuple[str, str], int] = {
+                        (str(r[0]), str(r[1])): int(r[2]) for r in wm_rows
+                    }
+                    victim_rows = cur.execute(
+                        """
+                        SELECT machine_id, boot_id, seq
+                        FROM event_log
+                        WHERE (ts < ?)
+                           OR (ts = ? AND machine_id < ?)
+                           OR (ts = ? AND machine_id = ? AND seq < ?)
+                        ORDER BY machine_id ASC, boot_id ASC, seq ASC;
+                        """,
+                        (c_ts, c_ts, c_mid, c_ts, c_mid, c_seq),
+                    ).fetchall()
+
+                    active_key: tuple[str, str] | None = None
+                    expected_seq = 1
+                    new_gaps: list[tuple[str, str, int, int]] = []
+                    updated_wm: dict[tuple[str, str], int] = {}
+                    for r in victim_rows:
+                        mid, bid, seq = str(r[0]), str(r[1]), int(r[2])
+                        key = (mid, bid)
+                        if key != active_key:
+                            active_key = key
+                            expected_seq = watermarks.get(key, 1)
+                        if seq > expected_seq:
+                            new_gaps.append((mid, bid, expected_seq, seq - 1))
+                        expected_seq = max(expected_seq, seq + 1)
+                        updated_wm[key] = expected_seq
+
+                    if new_gaps:
+                        cur.executemany(
+                            """
+                            INSERT INTO pruned_sequence_gaps (
+                                machine_id, boot_id, missing_from, missing_to
+                            )
+                            VALUES (?, ?, ?, ?);
+                            """,
+                            new_gaps,
+                        )
+                    if updated_wm:
+                        cur.executemany(
+                            """
+                            INSERT INTO sequence_watermarks (machine_id, boot_id, next_expected_seq)
+                            VALUES (?, ?, ?)
+                            ON CONFLICT(machine_id, boot_id) DO UPDATE SET
+                                next_expected_seq = MAX(
+                                    sequence_watermarks.next_expected_seq,
+                                    excluded.next_expected_seq
+                                );
+                            """,
+                            [(mid, bid, seq_val) for (mid, bid), seq_val in updated_wm.items()],
+                        )
+                    cur.execute(
+                        """
+                        DELETE FROM event_log
+                        WHERE (ts < ?)
+                           OR (ts = ? AND machine_id < ?)
+                           OR (ts = ? AND machine_id = ? AND seq < ?);
+                        """,
+                        (c_ts, c_ts, c_mid, c_ts, c_mid, c_seq),
+                    )
+                    pruned_events = cur.rowcount
+
+                cur.execute(
+                    """
+                    DELETE FROM unit_visits
+                    WHERE visit_seq NOT IN (
+                        SELECT visit_seq FROM unit_visits
+                        ORDER BY visit_seq DESC LIMIT ?
+                    );
+                    """,
+                    (keep_events,),
+                )
+                cur.execute(
+                    """
+                    DELETE FROM rejected_messages
+                    WHERE rejection_id NOT IN (
+                        SELECT rejection_id FROM rejected_messages
+                        ORDER BY rejection_id DESC LIMIT ?
+                    );
+                    """,
+                    (max_rejected,),
+                )
+                old_resolved = cur.execute(
+                    """
+                    SELECT incident_id FROM incidents
+                    WHERE status = 'resolved'
+                    ORDER BY opened_ts DESC, incident_id DESC
+                    LIMIT -1 OFFSET ?;
+                    """,
+                    (keep_resolved_incidents,),
+                ).fetchall()
+                if old_resolved:
+                    old_ids = [(str(r[0]),) for r in old_resolved]
+                    cur.executemany(
+                        "DELETE FROM recommendation_decisions WHERE incident_id = ?;",
+                        old_ids,
+                    )
+                    cur.executemany(
+                        "DELETE FROM incidents WHERE incident_id = ?;",
+                        old_ids,
+                    )
+                cur.execute("COMMIT;")
+            except Exception:
+                cur.execute("ROLLBACK;")
+                raise
+            if pruned_events > 0:
+                self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        return pruned_events
 
     def iter_ordered_events(
         self,

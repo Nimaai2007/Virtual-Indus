@@ -49,6 +49,7 @@ class ReasonerAuditStore:
         self._lock = threading.Lock()
         self._incident_last_call_ms: dict[str, int] = {}
         self._recent_call_ms: deque[int] = deque()
+        self._audits_since_prune = 0
 
         self._conn = sqlite3.connect(
             str(self._db_path),
@@ -138,6 +139,15 @@ class ReasonerAuditStore:
                         now_ms,
                     ),
                 )
+                cur.execute(
+                    """
+                    DELETE FROM incident_cache
+                    WHERE incident_id NOT IN (
+                        SELECT incident_id FROM incident_cache
+                        ORDER BY cached_at_ms DESC LIMIT 500
+                    );
+                    """
+                )
                 cur.execute("COMMIT;")
             except Exception:
                 cur.execute("ROLLBACK;")
@@ -152,6 +162,11 @@ class ReasonerAuditStore:
             if len(self._recent_call_ms) >= self._max_calls_per_minute:
                 return False
             if incident_id is not None:
+                if len(self._incident_last_call_ms) > 1000:
+                    cutoff = now_ms - 3_600_000
+                    self._incident_last_call_ms = {
+                        k: v for k, v in self._incident_last_call_ms.items() if v >= cutoff
+                    }
                 last_ms = self._incident_last_call_ms.get(incident_id)
                 if last_ms is not None and (now_ms - last_ms) < self._min_incident_interval_ms:
                     return False
@@ -200,6 +215,18 @@ class ReasonerAuditStore:
                     ),
                 )
                 audit_id = int(cur.lastrowid or 0)
+                self._audits_since_prune += 1
+                if self._audits_since_prune >= 50:
+                    self._audits_since_prune = 0
+                    cur.execute(
+                        """
+                        DELETE FROM reasoner_audit
+                        WHERE audit_id NOT IN (
+                            SELECT audit_id FROM reasoner_audit
+                            ORDER BY audit_id DESC LIMIT 1000
+                        );
+                        """
+                    )
                 cur.execute("COMMIT;")
             except Exception:
                 cur.execute("ROLLBACK;")

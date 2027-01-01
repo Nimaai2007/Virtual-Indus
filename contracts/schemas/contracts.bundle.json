@@ -2791,6 +2791,7 @@
       "description": "WebSocket payload emitted over WS /stream.",
       "properties": {
         "data": {
+          "additionalProperties": true,
           "title": "Data",
           "type": "object"
         },

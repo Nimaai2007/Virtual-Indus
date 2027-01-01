@@ -53,17 +53,21 @@ def compute_method_a(
                 status=BottleneckStatus.NO_VERDICT,
                 reason=f"machine_{mid}_unknown",
             )
-        known_times = [
-            segment.start_ts
-            for segment in twin.machines[mid].segments
-            if segment.state != MachineState.UNKNOWN
-        ]
-        if not known_times:
-            return BottleneckMethodAResult(
-                status=BottleneckStatus.NO_VERDICT,
-                reason=f"machine_{mid}_unknown",
-            )
-        known_at_by_machine[mid] = min(known_times)
+        track = twin.machines[mid]
+        known_ts = track.first_known_ts
+        if known_ts is None:
+            known_times = [
+                segment.start_ts
+                for segment in track.segments
+                if segment.state != MachineState.UNKNOWN
+            ]
+            if not known_times:
+                return BottleneckMethodAResult(
+                    status=BottleneckStatus.NO_VERDICT,
+                    reason=f"machine_{mid}_unknown",
+                )
+            known_ts = min(known_times)
+        known_at_by_machine[mid] = known_ts
 
     history_start = min(shift_origin_ts, window_start_ts)
     all_known_ts = max(known_at_by_machine.values())
@@ -79,7 +83,9 @@ def compute_method_a(
     sorted_pts = sorted(boundaries)
 
     active_since: dict[str, int | None] = {mid: None for mid in machine_ids}
-    longest_active_ms: dict[str, int] = {mid: 0 for mid in machine_ids}
+    longest_active_ms: dict[str, int] = {
+        mid: twin.machines[mid].archived_longest_active_ms for mid in machine_ids
+    }
     momentary_ms: dict[str, float] = {mid: 0.0 for mid in machine_ids}
     prev_winner: str | None = None
     shift_count = 0
@@ -477,8 +483,8 @@ def compute_bottleneck_response(
         provenance=ProvenanceTag.INFERENCE,
     )
     regular_states = sorted(ts for ts in twin.bottleneck_persistence_states if ts > shift_start)
-    if len(regular_states) > 12_000:
-        base_ts = regular_states[-12_000]
+    if len(regular_states) > 1_200:
+        base_ts = regular_states[-1_200]
         base_state = twin.bottleneck_persistence_states[base_ts]
         twin.bottleneck_persistence_states = {
             ts: state for ts, state in twin.bottleneck_persistence_states.items() if ts >= base_ts

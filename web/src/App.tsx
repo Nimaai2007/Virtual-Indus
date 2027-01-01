@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   fetchBottleneck,
+  fetchHealth,
   fetchIncidents,
   fetchMetrics,
   fetchRecentEvents,
@@ -72,12 +73,16 @@ function lossSegments(losses: LossBreakdown, totalMs: number): Array<{ cls: stri
     }));
 }
 
+const INITIAL_RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 15000, 15000, 15000, 15000];
+const HEALTH_KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000;
+
 export default function App() {
   const [lineState, setLineState] = useState<LineStateResponse | null>(null);
   const [metrics, setMetrics] = useState<MetricsResponse | null>(null);
   const [bottleneck, setBottleneck] = useState<BottleneckResponse | null>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [events, setEvents] = useState<LineEvent[]>([]);
+  const [wakingUp, setWakingUp] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [windowTab, setWindowTab] = useState<"rolling_5m" | "shift">("rolling_5m");
@@ -92,8 +97,11 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let initialLoaded = false;
+    let initialRetryTimer: number | undefined;
 
-    async function loadInitial() {
+    async function loadInitial(attempt = 0) {
+      if (!active) return;
       try {
         const [st, met, bn, inc, evs] = await Promise.all([
           fetchState(),
@@ -103,19 +111,38 @@ export default function App() {
           fetchRecentEvents(30),
         ]);
         if (!active) return;
+        initialLoaded = true;
         setLineState(st);
         setMetrics(met);
         setBottleneck(bn);
         setIncidents(inc.incidents ?? []);
         setEvents(evs);
+        setWakingUp(false);
         setApiError(null);
       } catch (err) {
-        if (!active) return;
-        setApiError(err instanceof Error ? err.message : String(err));
+        if (!active || initialLoaded) return;
+        if (attempt < INITIAL_RETRY_DELAYS_MS.length) {
+          setWakingUp(true);
+          setApiError(null);
+          const delay = INITIAL_RETRY_DELAYS_MS[attempt];
+          initialRetryTimer = window.setTimeout(() => {
+            void loadInitial(attempt + 1);
+          }, delay);
+        } else {
+          setWakingUp(false);
+          setApiError(err instanceof Error ? err.message : String(err));
+        }
       }
     }
 
     void loadInitial();
+
+    const healthTimer = window.setInterval(() => {
+      if (!active) return;
+      void fetchHealth().catch(() => {
+        // Keepalive ping failure is non-fatal while tab stays open.
+      });
+    }, HEALTH_KEEPALIVE_INTERVAL_MS);
 
     let ws: WebSocket | null = null;
     let reconnectTimer: number | undefined;
@@ -133,6 +160,7 @@ export default function App() {
       ws.onopen = () => {
         if (active) {
           setWsStatus("connected");
+          setWakingUp(false);
           setApiError(null);
         }
       };
@@ -142,6 +170,8 @@ export default function App() {
         try {
           const msg = JSON.parse(String(evt.data)) as StreamMessage;
           if (msg.type === "state") {
+            initialLoaded = true;
+            setWakingUp(false);
             setLineState(msg.data as unknown as LineStateResponse);
           } else if (msg.type === "metrics") {
             setMetrics(msg.data as unknown as MetricsResponse);
@@ -178,6 +208,10 @@ export default function App() {
 
     return () => {
       active = false;
+      if (initialRetryTimer !== undefined) {
+        window.clearTimeout(initialRetryTimer);
+      }
+      window.clearInterval(healthTimer);
       if (reconnectTimer !== undefined) {
         window.clearTimeout(reconnectTimer);
       }
@@ -282,13 +316,19 @@ export default function App() {
         </div>
       </header>
 
+      {wakingUp && (
+        <div className="alert-banner info-banner" role="status">
+          Waking up the server…
+        </div>
+      )}
+
       {apiError && (
         <div className="alert-banner" role="alert">
           API unreachable: {apiError}
         </div>
       )}
 
-      {wsStatus === "disconnected" && (
+      {wsStatus === "disconnected" && !wakingUp && (
         <div className="alert-banner" role="alert">
           Live WebSocket stream disconnected — displayed values may be stale until reconnected.
         </div>

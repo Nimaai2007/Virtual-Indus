@@ -29,8 +29,12 @@ def create_reasoner_app(
     tools: ToolBackend | None = None,
     audit_db_path: str | Path = "reasoner_audit.sqlite3",
     poll_interval_s: float | None = 2.0,
+    admin_token: str | None = None,
 ) -> FastAPI:
     """Create the separate async reasoner service (`core` never waits for it)."""
+    resolved_admin_token = (
+        admin_token if admin_token is not None else os.environ.get("ADMIN_TOKEN", "")
+    ).strip() or None
     audit_store = ReasonerAuditStore(audit_db_path)
     resolved_provider = provider if provider is not None else build_provider_from_env()
     resolved_tools: ToolBackend = (
@@ -56,12 +60,18 @@ def create_reasoner_app(
                             inc = IncidentRecord.model_validate(raw_inc)
                             if inc.llm_status == "pending":
                                 res = await engine.explain_incident(inc)
+                                post_headers = (
+                                    {"X-Admin-Token": resolved_admin_token}
+                                    if resolved_admin_token is not None
+                                    else None
+                                )
                                 await client.post(
                                     f"{base}/incidents/{inc.incident_id}/explanation",
                                     json={
                                         "llm_status": res.status,
                                         "llm_explanation": res.output.model_dump(mode="json"),
                                     },
+                                    headers=post_headers,
                                 )
                 except Exception:
                     pass
@@ -162,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     app = create_reasoner_app(
         core_url=args.core_url,
         audit_db_path=args.audit_db,
+        admin_token=os.environ.get("ADMIN_TOKEN"),
     )
     uvicorn.run(app, host=args.host, port=args.port)
     return 0

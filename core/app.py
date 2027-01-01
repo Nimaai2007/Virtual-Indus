@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import os
+import threading
 import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -13,7 +16,7 @@ from typing import Any
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from contracts import (
@@ -130,8 +133,25 @@ def create_app(
     lateness_window_ms: int | None = None,
     reasoner_url: str | None = None,
     cors_origins: list[str] | None = None,
+    admin_token: str | None = None,
+    ask_rate_limit_per_minute: int = 10,
 ) -> FastAPI:
     """Create a FastAPI app backed by SQLite WAL event log and CoreIngestService."""
+    resolved_admin_token = (
+        admin_token if admin_token is not None else os.environ.get("ADMIN_TOKEN", "")
+    ).strip() or None
+    ask_timestamps: deque[float] = deque()
+    ask_rate_lock = threading.Lock()
+
+    def _require_admin_token(x_admin_token: str | None) -> None:
+        if resolved_admin_token is None:
+            return
+        if not x_admin_token or not hmac.compare_digest(x_admin_token, resolved_admin_token):
+            raise HTTPException(
+                status_code=401,
+                detail="Missing or invalid X-Admin-Token header.",
+            )
+
     event_log = SqliteEventLog(db_path)
     ingest = CoreIngestService(
         line_config=line_config,
@@ -303,7 +323,9 @@ def create_app(
     def attach_incident_explanation(
         incident_id: str,
         body: dict[str, Any],
+        x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
     ) -> IncidentDetailResponse:
+        _require_admin_token(x_admin_token)
         incident = event_log.get_incident(incident_id)
         if incident is None:
             raise HTTPException(status_code=404, detail=f"Incident {incident_id!r} not found.")
@@ -366,6 +388,20 @@ def create_app(
 
     @app.post("/ask", response_model=AskResponse)
     async def post_ask(body: AskRequest) -> AskResponse:
+        now = time.monotonic()
+        with ask_rate_lock:
+            while ask_timestamps and (now - ask_timestamps[0]) >= 60.0:
+                ask_timestamps.popleft()
+            if len(ask_timestamps) >= ask_rate_limit_per_minute:
+                raise HTTPException(
+                    status_code=429,
+                    detail=(
+                        f"Rate limit exceeded on /ask (max {ask_rate_limit_per_minute} "
+                        "requests per minute)."
+                    ),
+                    headers={"Retry-After": "60"},
+                )
+            ask_timestamps.append(now)
         if not reasoner_url:
             return AskResponse(
                 question=body.question,
@@ -399,7 +435,9 @@ def create_app(
         payload: dict[str, Any],
         flush: bool = Query(default=False),
         ingest_ts: int | None = Query(default=None, ge=0),
+        x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
     ) -> dict[str, Any]:
+        _require_admin_token(x_admin_token)
         effective_ingest_ts = ingest_ts if ingest_ts is not None else int(time.time() * 1000)
         try:
             res = ingest.ingest_event(payload, ingest_ts=effective_ingest_ts, flush=flush)
@@ -414,7 +452,10 @@ def create_app(
         }
 
     @app.post("/flush")
-    def flush_lateness() -> dict[str, int]:
+    def flush_lateness(
+        x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    ) -> dict[str, int]:
+        _require_admin_token(x_admin_token)
         flushed = ingest.flush()
         if flushed > 0:
             hub.broadcast_snapshots()
@@ -480,6 +521,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reasoner-url", default=os.environ.get("REASONER_URL", ""))
     args = parser.parse_args(argv)
 
+    raw_cors = os.environ.get("CORS_ORIGINS", "")
+    cors_origins = [
+        origin.strip().rstrip("/") for origin in raw_cors.split(",") if origin.strip()
+    ] or None
+    admin_token = os.environ.get("ADMIN_TOKEN")
+
     cfg = load_line_config(args.line_config)
     app = create_app(
         line_config=cfg,
@@ -487,6 +534,8 @@ def main(argv: list[str] | None = None) -> int:
         mqtt_host=args.mqtt_host or None,
         mqtt_port=args.mqtt_port,
         reasoner_url=args.reasoner_url or None,
+        cors_origins=cors_origins,
+        admin_token=admin_token,
     )
     uvicorn.run(app, host=args.host, port=args.port)
     return 0

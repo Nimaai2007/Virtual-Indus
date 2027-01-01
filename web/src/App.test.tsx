@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { resolveApiBase, streamWebSocketUrl } from "./api";
 import type {
   BottleneckResponse,
   IncidentListResponse,
@@ -283,5 +284,112 @@ describe("Virtual-Indus Dashboard", () => {
     });
     expect(screen.getByTestId("machine-card-M3")).toHaveTextContent("UNKNOWN");
     expect(screen.getByText("No incidents reported by API.")).toBeInTheDocument();
+  });
+
+  it("strips trailing slashes in API base and uses wss:// for https backend URLs", () => {
+    expect(resolveApiBase(undefined)).toBe("/api");
+    expect(resolveApiBase("  ")).toBe("/api");
+    expect(resolveApiBase("https://vi-backend.onrender.com///")).toBe(
+      "https://vi-backend.onrender.com"
+    );
+    expect(streamWebSocketUrl(resolveApiBase("https://vi-backend.onrender.com/"))).toBe(
+      "wss://vi-backend.onrender.com/stream"
+    );
+    expect(streamWebSocketUrl(resolveApiBase("http://localhost:8000/"))).toBe(
+      "ws://localhost:8000/stream"
+    );
+  });
+
+  it("retries initial load with backoff showing 'Waking up the server…' and pings /health every 5 min", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("WebSocket", FakeWebSocket);
+
+      const readyState: LineStateResponse = {
+        line_id: "1",
+        as_of_ts: 1767225700000,
+        total_events_applied: 10,
+        data_source: "simulated",
+        machines: [{ machine_id: "M1", state: "PRODUCING", stale: false, data_quality_issues: [] }],
+        buffers: [],
+        clock_skew_alerts: [],
+        provenance: "observed",
+      };
+      const readyMetrics: MetricsResponse = {
+        as_of_ts: 1767225700000,
+        provenance: "observed",
+        rolling_5m: {
+          window_name: "rolling_5m",
+          window_start_ts: 1767225400000,
+          window_end_ts: 1767225700000,
+          good_units_out: 1,
+          line_throughput_per_hour: 12,
+          machines: [],
+        },
+        shift: {
+          window_name: "shift",
+          window_start_ts: 1767225400000,
+          window_end_ts: 1767225700000,
+          good_units_out: 1,
+          line_throughput_per_hour: 12,
+          machines: [],
+        },
+      };
+      const readyBn: BottleneckResponse = {
+        as_of_ts: 1767225700000,
+        window_ms: 300000,
+        reported_bottleneck_machine_id: null,
+        status: "no_verdict",
+        agreement: null,
+        persistence_ms: 30000,
+        method_a: { status: "no_verdict", reason: "insufficient_history" },
+        method_b: { status: "no_verdict", reason: "no_blocking_or_starvation" },
+        provenance: "inference",
+      };
+
+      let stateCalls = 0;
+      let healthCalls = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.endsWith("/health")) {
+            healthCalls += 1;
+            return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+          }
+          if (url.endsWith("/state")) {
+            stateCalls += 1;
+            if (stateCalls === 1) {
+              throw new TypeError("Failed to fetch");
+            }
+            return new Response(JSON.stringify(readyState), { status: 200 });
+          }
+          if (url.endsWith("/metrics")) return new Response(JSON.stringify(readyMetrics), { status: 200 });
+          if (url.endsWith("/bottleneck")) return new Response(JSON.stringify(readyBn), { status: 200 });
+          if (url.endsWith("/incidents")) return new Response(JSON.stringify({ incidents: [] }), { status: 200 });
+          return new Response(JSON.stringify([]), { status: 200 });
+        })
+      );
+
+      render(<App />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByText("Waking up the server…")).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.queryByText("Waking up the server…")).not.toBeInTheDocument();
+      expect(screen.getByTestId("machine-card-M1")).toHaveTextContent("PRODUCING");
+
+      expect(healthCalls).toBe(0);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300_000);
+      });
+      expect(healthCalls).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

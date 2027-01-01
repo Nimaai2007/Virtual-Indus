@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [v2]
+    branches: [main, deploy, v2]
   pull_request:
-    branches: [v2]
+    branches: [main, deploy, v2]
 
 jobs:
   python-quality-and-tests:
@@ -28,7 +28,7 @@ jobs:
           ruff format --check .
 
       - name: Mypy strict type check
-        run: mypy contracts plant edge core reasoner eval tests
+        run: mypy contracts plant edge core reasoner eval deploy tests
 
       - name: Verify exported schemas and TypeScript types are up to date
         run: |

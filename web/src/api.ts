@@ -11,8 +11,15 @@ import type {
   StreamMessage,
 } from "./types/contracts";
 
-const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE ?? "/api";
+export function resolveApiBase(raw?: string): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return "/api";
+  }
+  return trimmed.replace(/\/+$/, "");
+}
+
+const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE);
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
@@ -24,6 +31,10 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
   }
   return (await resp.json()) as T;
+}
+
+export function fetchHealth(): Promise<{ status: string }> {
+  return fetchJson<{ status: string }>("/health");
 }
 
 export function fetchState(): Promise<LineStateResponse> {
@@ -66,12 +77,12 @@ export function postDecision(
   );
 }
 
-export function streamWebSocketUrl(): string {
-  if (API_BASE.startsWith("http://") || API_BASE.startsWith("https://")) {
-    return `${API_BASE.replace(/^http/, "ws")}/stream`;
+export function streamWebSocketUrl(apiBase: string = API_BASE): string {
+  if (apiBase.startsWith("http://") || apiBase.startsWith("https://")) {
+    return `${apiBase.replace(/^http/, "ws")}/stream`;
   }
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${window.location.host}${API_BASE}/stream`;
+  return `${proto}//${window.location.host}${apiBase}/stream`;
 }
 
 export type { StreamMessage };

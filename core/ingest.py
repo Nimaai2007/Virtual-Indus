@@ -83,21 +83,29 @@ class CoreIngestService:
         self._last_incident_eval_ts: int | None = None
         self._lock = threading.RLock()
 
-        # Reconstruct live twin state from existing event log on startup.
-        self._twin = TwinState(line_config)
+        # Reconstruct live twin state from the latest snapshot plus tail events only.
         self._pending_heap: list[tuple[OrderKey, StoredEventRecord]] = []
         self._pending_ids: set[str] = set()
         self._max_seen_ts: int | None = None
         self._last_live_wall_ms: int | None = None
         self._events_since_snapshot = 0
-        self._last_visit_count = 0
 
-        existing = self._log.iter_ordered_events()
-        if existing:
-            for rec in existing:
-                self._twin.apply(rec.event, ingest_ts=rec.ingest_ts)
+        snap = self._log.latest_snapshot()
+        if snap is not None:
+            self._twin = TwinState.from_snapshot_dict(line_config, json.loads(snap.state_json))
+            after_key: OrderKey | None = snap.order_key
+        else:
+            self._twin = TwinState(line_config)
+            after_key = None
+
+        for rec in self._log.iter_ordered_events_stream(after_key=after_key):
+            self._twin.apply(rec.event, ingest_ts=rec.ingest_ts)
+
+        if self._twin.last_event_ts is not None:
             self._max_seen_ts = self._twin.last_event_ts
-            self._sync_unit_visits()
+        if snap is None and not self._log.has_unit_visits() and self._twin.unit_visits:
+            self._log.append_unit_visits(self._twin.unit_visits)
+        self._twin.clear_pending_db_updates()
 
     @property
     def line_config(self) -> LineConfig:
@@ -265,15 +273,13 @@ class CoreIngestService:
             restored = TwinState(self._line_config)
             after_key = None
 
-        all_after = self._log.iter_ordered_events(after_key=after_key)
-        for rec in all_after:
+        for rec in self._log.iter_ordered_events_stream(after_key=after_key):
             if rec.event_id in self._pending_ids:
                 continue
             restored.apply(rec.event, ingest_ts=rec.ingest_ts)
 
         self._twin = restored
         self._events_since_snapshot = 0
-        self._last_visit_count = 0
 
     def _save_checkpoint(self) -> None:
         if self._twin.last_applied_order_key is None:
@@ -284,6 +290,7 @@ class CoreIngestService:
             state_payload=self._twin.to_snapshot_dict(),
         )
         self._events_since_snapshot = 0
+        self._log.prune_old_records()
 
     def _sync_unit_visits(
         self,
@@ -291,26 +298,18 @@ class CoreIngestService:
         force: bool = False,
         events: list[StoredEventRecord] | None = None,
     ) -> None:
+        del events
         if force:
             self._log.replace_unit_visits(self._twin.unit_visits)
-            self._last_visit_count = len(self._twin.unit_visits)
+            self._twin.clear_pending_db_updates()
             return
 
-        if len(self._twin.unit_visits) > self._last_visit_count:
-            new_visits = self._twin.unit_visits[self._last_visit_count :]
+        new_visits = self._twin.drain_pending_db_visits()
+        if new_visits:
             self._log.append_unit_visits(new_visits)
-            self._last_visit_count = len(self._twin.unit_visits)
 
-        if events:
-            for rec in events:
-                if rec.event.type.value == "inspection":
-                    # Find matching unit visit updated in TwinState.
-                    for visit in reversed(self._twin.unit_visits):
-                        if visit.machine_id == rec.machine_id and visit.verdict is not None:
-                            self._log.update_visit_verdict(
-                                visit.unit_id, visit.machine_id, visit.verdict
-                            )
-                            break
+        for uid, mid, verdict in self._twin.drain_pending_db_verdicts():
+            self._log.update_visit_verdict(uid, mid, verdict)
 
     def effective_live_as_of_ts(self) -> int | None:
         """Estimate current simulation/live timestamp accounting for wall-clock silence."""

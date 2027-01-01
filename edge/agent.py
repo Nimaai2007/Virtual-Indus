@@ -229,6 +229,11 @@ class EdgeAgent:
             )
 
         emitted: list[LineEvent] = []
+        if self._inspection_readings and len(self._inspection_readings) > 32:
+            stale_cutoff = sample.ts - 600_000
+            stale_keys = [k for k in self._inspection_readings if k[1] < stale_cutoff]
+            for k in stale_keys:
+                self._inspection_readings.pop(k, None)
         if (
             self._machine_cfg.inspection_enabled
             and self._machine_cfg.inspection_signal is not None

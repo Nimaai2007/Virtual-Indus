@@ -48,7 +48,7 @@ warn_unused_configs = true
 disallow_any_generics = true
 plugins = ["pydantic.mypy"]
 mypy_path = "."
-packages = ["contracts", "plant", "edge", "core", "reasoner", "eval"]
+packages = ["contracts", "plant", "edge", "core", "reasoner", "eval", "deploy"]
 exclude = ["^\\.venv/", "^web/", "^Virtual-Indus"]
 
 [tool.pydantic-mypy]

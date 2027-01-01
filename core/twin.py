@@ -32,8 +32,53 @@ from contracts import (
 
 from .event_log import OrderKey, StoredEventRecord
 
-_MAX_TWIN_HISTORY_RECORDS = 100_000
-_MAX_RECENT_EVENT_IDS = 100_000
+_MAX_TWIN_HISTORY_RECORDS = 20_000
+_MAX_RECENT_EVENT_IDS = 25_000
+_DEFAULT_RETENTION_MS = 900_000
+_COMPACTION_STEP_MS = 60_000
+_MAX_SEGMENTS_BEFORE_COLLAPSE = 2_000
+
+
+def clip_and_merge_intervals(
+    intervals: list[tuple[int, int]],
+    win_start: int,
+    win_end: int,
+) -> list[tuple[int, int]]:
+    """Clip intervals to `[win_start, win_end)` and merge overlaps."""
+    clipped: list[tuple[int, int]] = []
+    for s, e in intervals:
+        cs = max(win_start, s)
+        ce = min(win_end, e)
+        if ce > cs:
+            clipped.append((cs, ce))
+    if not clipped:
+        return []
+    clipped.sort()
+    merged: list[tuple[int, int]] = [clipped[0]]
+    for s, e in clipped[1:]:
+        ps, pe = merged[-1]
+        if s <= pe:
+            merged[-1] = (ps, max(pe, e))
+        else:
+            merged.append((s, e))
+    return merged
+
+
+def subtract_breaks(
+    seg_start: int,
+    seg_end: int,
+    breaks: list[tuple[int, int]],
+) -> int:
+    """Return duration of `[seg_start, seg_end)` excluding planned break intervals."""
+    total = seg_end - seg_start
+    if total <= 0 or not breaks:
+        return max(0, total)
+    for b_start, b_end in breaks:
+        ov_s = max(seg_start, b_start)
+        ov_e = min(seg_end, b_end)
+        if ov_e > ov_s:
+            total -= ov_e - ov_s
+    return max(0, total)
 
 
 @dataclass
@@ -104,10 +149,25 @@ class MachineTwinTrack:
     active_unit_inferred: bool = False
     segments: list[StateSegment] = field(default_factory=list)
     heartbeat_timestamps: list[int] = field(default_factory=list)
+    hb_archived_start_ts: int | None = None
+    hb_archived_until_ts: int | None = None
+    archived_hb_gaps: list[tuple[int, int]] = field(default_factory=list)
     cycles: list[CycleRecord] = field(default_factory=list)
     inspections: list[InspectionRecord] = field(default_factory=list)
     anomalies: list[AnomalyRecord] = field(default_factory=list)
     state_change_events: list[tuple[int, str]] = field(default_factory=list)
+    first_known_ts: int | None = None
+    archived_producing_ms: int = 0
+    archived_down_ms: int = 0
+    archived_starved_ms: int = 0
+    archived_blocked_ms: int = 0
+    archived_setup_ms: int = 0
+    archived_unknown_ms: int = 0
+    archived_total_count: int = 0
+    archived_good_count: int = 0
+    archived_defect_count: int = 0
+    archived_uninspected_count: int = 0
+    archived_longest_active_ms: int = 0
 
 
 @dataclass
@@ -125,8 +185,18 @@ class BufferTwinTrack:
 class TwinState:
     """Pure state representation computed solely from an ordered event stream."""
 
-    def __init__(self, line_config: LineConfig) -> None:
+    def __init__(
+        self,
+        line_config: LineConfig,
+        *,
+        retention_ms: int = _DEFAULT_RETENTION_MS,
+    ) -> None:
         self._line_config = line_config
+        min_safe_retention = max(
+            line_config.core.rolling_window_ms + 60_000,
+            line_config.incidents.incident_lookback_ms + 60_000,
+        )
+        self._retention_ms = max(retention_ms, min_safe_retention) if retention_ms > 0 else 0
         self._ordered_machines = line_config.ordered_machines()
         self._ordered_buffers = line_config.ordered_buffers()
         self._machine_index = {m.id: idx for idx, m in enumerate(self._ordered_machines)}
@@ -168,6 +238,12 @@ class TwinState:
         self._seen_sources: set[DataSource] = set()
         self._inferred_seq: int = 0
         self._last_history_prune_ts: int | None = None
+        self.compacted_before_ts: int | None = None
+        self.archived_planned_break_ms: int = 0
+        self.archived_good_units_out: int = 0
+        self.archived_uninspected_units_out: int = 0
+        self._pending_db_visits: list[UnitVisitRecord] = []
+        self._pending_db_verdicts: list[tuple[str, str, InspectionVerdict]] = []
         self.bottleneck_cache_config: tuple[Any, ...] | None = None
         self.bottleneck_cache_shift_start: int | None = None
         self.bottleneck_cache_base_ts: int | None = None
@@ -270,6 +346,222 @@ class TwinState:
             or (self.last_event_ts or event.ts) - self._last_history_prune_ts >= 10_000
         ):
             self._prune_histories()
+            self._maybe_compact()
+
+    def drain_pending_db_visits(self) -> list[UnitVisitRecord]:
+        """Return and clear unit_visits created since the previous drain."""
+        visits = self._pending_db_visits
+        self._pending_db_visits = []
+        return visits
+
+    def drain_pending_db_verdicts(self) -> list[tuple[str, str, InspectionVerdict]]:
+        """Return and clear unit inspection verdict updates since the previous drain."""
+        verdicts = self._pending_db_verdicts
+        self._pending_db_verdicts = []
+        return verdicts
+
+    def clear_pending_db_updates(self) -> None:
+        """Discard pending SQLite visit/verdict delta buffers."""
+        self._pending_db_visits.clear()
+        self._pending_db_verdicts.clear()
+
+    def _maybe_compact(self) -> None:
+        """Compact history strictly older than `retention_ms` while preserving exact shift metrics."""
+        if self._retention_ms <= 0 or self.first_event_ts is None or self.last_event_ts is None:
+            return
+        cutoff_ts = self.last_event_ts - self._retention_ms
+        if cutoff_ts <= self.first_event_ts:
+            return
+        prev_cutoff = (
+            self.compacted_before_ts
+            if self.compacted_before_ts is not None
+            else self.first_event_ts
+        )
+        if cutoff_ts - prev_cutoff < _COMPACTION_STEP_MS:
+            return
+        self._compact_before(cutoff_ts)
+
+    def _compact_before(self, cutoff_ts: int) -> None:
+        """Archive prefix `[prev_cutoff, cutoff_ts)` into shift aggregates and bound memory."""
+        if self.first_event_ts is None:
+            return
+        prev_start = (
+            self.compacted_before_ts
+            if self.compacted_before_ts is not None
+            else self.first_event_ts
+        )
+        if cutoff_ts <= prev_start:
+            return
+
+        raw_breaks = [
+            (
+                self.first_event_ts + brk.start_offset_s * 1000,
+                self.first_event_ts + (brk.start_offset_s + brk.duration_s) * 1000,
+            )
+            for brk in self._line_config.planned_breaks
+        ]
+        merged_breaks = clip_and_merge_intervals(raw_breaks, prev_start, cutoff_ts)
+        self.archived_planned_break_ms += sum(e - s for s, e in merged_breaks)
+
+        timeout_ms = self._line_config.core.heartbeat_timeout_ms
+        last_machine = self._ordered_machines[-1]
+
+        for m_cfg in self._ordered_machines:
+            track = self.machines[m_cfg.id]
+            if track.first_known_ts is None:
+                known_times = [
+                    s.start_ts for s in track.segments if s.state != MachineState.UNKNOWN
+                ]
+                if known_times:
+                    track.first_known_ts = min(known_times)
+
+            ivs = self.effective_intervals(m_cfg.id, prev_start, cutoff_ts)
+            for seg_s, seg_e, state in ivs:
+                dur = subtract_breaks(seg_s, seg_e, merged_breaks)
+                if dur <= 0:
+                    continue
+                if state == MachineState.PRODUCING:
+                    track.archived_producing_ms += dur
+                elif state == MachineState.DOWN:
+                    track.archived_down_ms += dur
+                elif state == MachineState.STARVED:
+                    track.archived_starved_ms += dur
+                elif state == MachineState.BLOCKED:
+                    track.archived_blocked_ms += dur
+                elif state == MachineState.SETUP:
+                    track.archived_setup_ms += dur
+                else:
+                    track.archived_unknown_ms += dur
+
+            arch_cycles = [c for c in track.cycles if c.ended_ts <= cutoff_ts]
+            if arch_cycles:
+                if m_cfg.inspection_enabled:
+                    arch_ins = [ins for ins in track.inspections if ins.ts <= cutoff_ts]
+                    verdicts_by_unit = {ins.unit_id: ins.verdict for ins in arch_ins}
+                    good_c = sum(
+                        1
+                        for c in arch_cycles
+                        if verdicts_by_unit.get(c.unit_id) == InspectionVerdict.OK
+                    )
+                    def_c = sum(
+                        1
+                        for c in arch_cycles
+                        if verdicts_by_unit.get(c.unit_id) == InspectionVerdict.DEFECT
+                    )
+                    uninsp_c = max(0, len(arch_cycles) - good_c - def_c)
+                else:
+                    def_c = 0
+                    good_c = len(arch_cycles)
+                    uninsp_c = 0
+                track.archived_total_count += len(arch_cycles)
+                track.archived_good_count += good_c
+                track.archived_defect_count += def_c
+                track.archived_uninspected_count += uninsp_c
+
+                if m_cfg.id == last_machine.id:
+                    arch_good_out = sum(
+                        1
+                        for c in arch_cycles
+                        if (
+                            self.unit_verdicts.get(c.unit_id) == InspectionVerdict.OK
+                            if m_cfg.inspection_enabled
+                            else self.unit_verdicts.get(c.unit_id) != InspectionVerdict.DEFECT
+                        )
+                    )
+                    arch_ins_uids = {
+                        ins.unit_id for ins in track.inspections if ins.ts <= cutoff_ts
+                    }
+                    arch_uninsp_out = (
+                        sum(1 for c in arch_cycles if c.unit_id not in arch_ins_uids)
+                        if m_cfg.inspection_enabled
+                        else 0
+                    )
+                    self.archived_good_units_out += arch_good_out
+                    self.archived_uninspected_units_out += arch_uninsp_out
+
+            track.cycles = [c for c in track.cycles if c.ended_ts > cutoff_ts]
+            track.inspections = [ins for ins in track.inspections if ins.ts > cutoff_ts]
+            track.anomalies = [a for a in track.anomalies if a.ts > cutoff_ts]
+            track.state_change_events = [
+                (ts_val, eid) for ts_val, eid in track.state_change_events if ts_val > cutoff_ts
+            ]
+
+            # Archive heartbeat coverage up to anchor_hb while preserving any > timeout_ms gaps.
+            hb_limit = cutoff_ts - timeout_ms
+            anchor_candidates = [t for t in track.heartbeat_timestamps if t <= hb_limit]
+            if anchor_candidates:
+                anchor_hb = anchor_candidates[-1]
+                hb_prefix = [t for t in track.heartbeat_timestamps if t <= anchor_hb]
+                if track.hb_archived_start_ts is None and hb_prefix:
+                    track.hb_archived_start_ts = hb_prefix[0]
+                prev_hb = track.hb_archived_until_ts
+                for hb in hb_prefix:
+                    if prev_hb is not None and (hb - prev_hb) > timeout_ms:
+                        track.archived_hb_gaps.append((prev_hb, hb))
+                    prev_hb = hb
+                if len(track.archived_hb_gaps) > 1000:
+                    del track.archived_hb_gaps[:-1000]
+                track.hb_archived_until_ts = anchor_hb
+                track.heartbeat_timestamps = [
+                    t for t in track.heartbeat_timestamps if t >= anchor_hb
+                ]
+
+            if len(track.segments) > _MAX_SEGMENTS_BEFORE_COLLAPSE:
+                segs_before_cut = [s for s in track.segments if s.start_ts <= cutoff_ts]
+                segs_after_cut = [s for s in track.segments if s.start_ts > cutoff_ts]
+                if len(segs_before_cut) > 1:
+                    active_states = {
+                        MachineState.PRODUCING,
+                        MachineState.DOWN,
+                        MachineState.SETUP,
+                    }
+                    active_since: int | None = None
+                    for idx, seg in enumerate(segs_before_cut):
+                        seg_end = (
+                            segs_before_cut[idx + 1].start_ts
+                            if idx + 1 < len(segs_before_cut)
+                            else cutoff_ts
+                        )
+                        if seg.state in active_states:
+                            if active_since is None:
+                                active_since = seg.start_ts
+                            track.archived_longest_active_ms = max(
+                                track.archived_longest_active_ms, seg_end - active_since
+                            )
+                        else:
+                            active_since = None
+                    anchor_seg = segs_before_cut[-1]
+                    if anchor_seg.state in active_states and active_since is not None:
+                        anchor_seg = StateSegment(start_ts=active_since, state=anchor_seg.state)
+                    track.segments = [anchor_seg, *segs_after_cut]
+
+        retained_units: set[str] = set()
+        for track in self.machines.values():
+            if track.active_unit_id is not None:
+                retained_units.add(track.active_unit_id)
+            retained_units.update(track.pending_output_units)
+        for buf in self.buffers:
+            retained_units.update(buf.fifo_units)
+
+        kept_visits: list[UnitVisitRecord] = []
+        for visit in self.unit_visits:
+            if (
+                visit.unit_id in retained_units
+                or visit.in_ts > cutoff_ts
+                or (visit.out_ts is None and visit.in_ts > cutoff_ts - 60_000)
+                or (visit.out_ts is not None and visit.out_ts > cutoff_ts)
+            ):
+                kept_visits.append(visit)
+        self.unit_visits = kept_visits
+
+        retained_units.update(visit.unit_id for visit in self.unit_visits)
+        for track in self.machines.values():
+            retained_units.update(c.unit_id for c in track.cycles)
+            retained_units.update(ins.unit_id for ins in track.inspections)
+        self.unit_verdicts = {
+            uid: verdict for uid, verdict in self.unit_verdicts.items() if uid in retained_units
+        }
+        self.compacted_before_ts = cutoff_ts
 
     def _prune_histories(self) -> None:
         """Apply hard bounds to retained twin history; the SQLite log remains authoritative."""
@@ -298,11 +590,15 @@ class TwinState:
             for unit_id, verdict in self.unit_verdicts.items()
             if unit_id in retained_units
         }
-        if len(self.clock_skew_alerts) > 1000:
-            del self.clock_skew_alerts[:-1000]
+        if len(self.clock_skew_alerts) > 100:
+            del self.clock_skew_alerts[:-100]
         self._last_history_prune_ts = self.last_event_ts
 
     def _record_segment(self, track: MachineTwinTrack, ts: int, state: MachineState) -> None:
+        if state != MachineState.UNKNOWN and (
+            track.first_known_ts is None or ts < track.first_known_ts
+        ):
+            track.first_known_ts = ts
         if track.segments and track.segments[-1].state == state:
             return
         if track.segments and track.segments[-1].start_ts == ts:
@@ -355,30 +651,30 @@ class TwinState:
         track.units_in_count += 1
         track.active_unit_id = unit_id
         track.active_unit_inferred = inferred
-        self.unit_visits.append(
-            UnitVisitRecord(
-                unit_id=unit_id,
-                machine_id=track.machine_id,
-                in_ts=event.payload.started_ts,
-                inferred=inferred,
-                verdict=self.unit_verdicts.get(unit_id),
-            )
+        visit = UnitVisitRecord(
+            unit_id=unit_id,
+            machine_id=track.machine_id,
+            in_ts=event.payload.started_ts,
+            inferred=inferred,
+            verdict=self.unit_verdicts.get(unit_id),
         )
+        self.unit_visits.append(visit)
+        self._pending_db_visits.append(visit)
 
     def _apply_cycle_complete(self, track: MachineTwinTrack, event: CycleCompleteEvent) -> None:
         payload = event.payload
         if track.active_unit_id is None:
             unit_id, inferred = self._resolve_started_unit(track, payload.unit_id)
             track.units_in_count += 1
-            self.unit_visits.append(
-                UnitVisitRecord(
-                    unit_id=unit_id,
-                    machine_id=track.machine_id,
-                    in_ts=payload.started_ts,
-                    inferred=inferred,
-                    verdict=self.unit_verdicts.get(unit_id),
-                )
+            visit = UnitVisitRecord(
+                unit_id=unit_id,
+                machine_id=track.machine_id,
+                in_ts=payload.started_ts,
+                inferred=inferred,
+                verdict=self.unit_verdicts.get(unit_id),
             )
+            self.unit_visits.append(visit)
+            self._pending_db_visits.append(visit)
         else:
             unit_id = track.active_unit_id
             inferred = track.active_unit_inferred
@@ -432,6 +728,7 @@ class TwinState:
             visit = self.unit_visits[idx]
             if visit.unit_id == unit_id and visit.machine_id == track.machine_id:
                 self.unit_visits[idx] = visit.model_copy(update={"verdict": payload.verdict})
+                self._pending_db_verdicts.append((visit.unit_id, visit.machine_id, payload.verdict))
                 break
 
         track.inspections.append(
@@ -511,6 +808,34 @@ class TwinState:
                 last_hb = hb_ts[hb_idx - 1]
 
             cur_state = seg.state
+            if (
+                track.hb_archived_start_ts is not None
+                and track.hb_archived_until_ts is not None
+                and seg.start_ts < track.hb_archived_until_ts
+                and cur_state != MachineState.UNKNOWN
+            ):
+                # Apply any archived heartbeat-timeout gaps overlapping [seg.start_ts, next_seg_ts).
+                for gap_prev, gap_next in track.archived_hb_gaps:
+                    if gap_next <= seg.start_ts:
+                        continue
+                    if gap_prev >= next_seg_ts:
+                        break
+                    timeout_at = max(seg.start_ts, gap_prev + timeout_ms)
+                    if timeout_at < min(next_seg_ts, gap_next):
+                        timeline.append((timeout_at, MachineState.UNKNOWN))
+                        if gap_next < next_seg_ts:
+                            timeline.append((gap_next, seg.state))
+                # If no archived gap spans across min(next_seg_ts, hb_archived_until_ts),
+                # heartbeat coverage held continuously up to that boundary.
+                cov_end = min(next_seg_ts, track.hb_archived_until_ts)
+                if cov_end >= track.hb_archived_start_ts:
+                    covering_gap_prev: int | None = None
+                    for gap_prev, gap_next in track.archived_hb_gaps:
+                        if gap_prev < cov_end <= gap_next:
+                            covering_gap_prev = gap_prev
+                            break
+                    last_hb = covering_gap_prev if covering_gap_prev is not None else cov_end
+
             while hb_idx < len(hb_ts) and hb_ts[hb_idx] < next_seg_ts:
                 hb = hb_ts[hb_idx]
                 if (
@@ -574,6 +899,17 @@ class TwinState:
             hb_before = [t for t in track.heartbeat_timestamps if t <= as_of_ts]
             if hb_before and (as_of_ts - hb_before[-1]) <= timeout_ms:
                 return MachineState.UNKNOWN, True, "sensor_missing"
+            if (
+                track.hb_archived_start_ts is not None
+                and track.hb_archived_until_ts is not None
+                and track.hb_archived_start_ts <= as_of_ts <= track.hb_archived_until_ts
+            ):
+                in_gap = any(
+                    (gap_prev + timeout_ms) < as_of_ts < gap_next
+                    for gap_prev, gap_next in track.archived_hb_gaps
+                )
+                if not in_gap:
+                    return MachineState.UNKNOWN, True, "sensor_missing"
             return MachineState.UNKNOWN, True, "missed_3_heartbeats"
 
         if track.last_heartbeat_ts is None:
@@ -687,6 +1023,10 @@ class TwinState:
             "total_events_applied": self.total_events_applied,
             "seen_sources": sorted(s.value for s in self._seen_sources),
             "inferred_seq": self._inferred_seq,
+            "compacted_before_ts": self.compacted_before_ts,
+            "archived_planned_break_ms": self.archived_planned_break_ms,
+            "archived_good_units_out": self.archived_good_units_out,
+            "archived_uninspected_units_out": self.archived_uninspected_units_out,
             "event_ids": sorted(self.seen_event_ids),
             "unit_verdicts": {k: v.value for k, v in self.unit_verdicts.items()},
             "unit_visits": [v.model_dump(mode="json") for v in self.unit_visits],
@@ -704,11 +1044,26 @@ class TwinState:
                     "clock_skew_flagged": t.clock_skew_flagged,
                     "units_in_count": t.units_in_count,
                     "units_out_count": t.units_out_count,
+                    "first_known_ts": t.first_known_ts,
+                    "archived_producing_ms": t.archived_producing_ms,
+                    "archived_down_ms": t.archived_down_ms,
+                    "archived_starved_ms": t.archived_starved_ms,
+                    "archived_blocked_ms": t.archived_blocked_ms,
+                    "archived_setup_ms": t.archived_setup_ms,
+                    "archived_unknown_ms": t.archived_unknown_ms,
+                    "archived_total_count": t.archived_total_count,
+                    "archived_good_count": t.archived_good_count,
+                    "archived_defect_count": t.archived_defect_count,
+                    "archived_uninspected_count": t.archived_uninspected_count,
+                    "archived_longest_active_ms": t.archived_longest_active_ms,
                     "pending_output_units": list(t.pending_output_units),
                     "active_unit_id": t.active_unit_id,
                     "active_unit_inferred": t.active_unit_inferred,
                     "segments": [[s.start_ts, s.state.value] for s in t.segments],
                     "heartbeat_timestamps": list(t.heartbeat_timestamps),
+                    "hb_archived_start_ts": t.hb_archived_start_ts,
+                    "hb_archived_until_ts": t.hb_archived_until_ts,
+                    "archived_hb_gaps": [list(g) for g in t.archived_hb_gaps],
                     "cycles": [
                         {
                             "unit_id": c.unit_id,
@@ -766,6 +1121,10 @@ class TwinState:
         state.total_events_applied = int(data["total_events_applied"])
         state._seen_sources = {DataSource(s) for s in data["seen_sources"]}
         state._inferred_seq = int(data["inferred_seq"])
+        state.compacted_before_ts = data.get("compacted_before_ts")
+        state.archived_planned_break_ms = int(data.get("archived_planned_break_ms", 0))
+        state.archived_good_units_out = int(data.get("archived_good_units_out", 0))
+        state.archived_uninspected_units_out = int(data.get("archived_uninspected_units_out", 0))
         state.unit_verdicts = {k: InspectionVerdict(v) for k, v in data["unit_verdicts"].items()}
         state.unit_visits = [UnitVisitRecord.model_validate(item) for item in data["unit_visits"]]
         state.clock_skew_alerts = [
@@ -791,6 +1150,18 @@ class TwinState:
             t.clock_skew_flagged = bool(m_data["clock_skew_flagged"])
             t.units_in_count = int(m_data["units_in_count"])
             t.units_out_count = int(m_data["units_out_count"])
+            t.first_known_ts = m_data.get("first_known_ts")
+            t.archived_producing_ms = int(m_data.get("archived_producing_ms", 0))
+            t.archived_down_ms = int(m_data.get("archived_down_ms", 0))
+            t.archived_starved_ms = int(m_data.get("archived_starved_ms", 0))
+            t.archived_blocked_ms = int(m_data.get("archived_blocked_ms", 0))
+            t.archived_setup_ms = int(m_data.get("archived_setup_ms", 0))
+            t.archived_unknown_ms = int(m_data.get("archived_unknown_ms", 0))
+            t.archived_total_count = int(m_data.get("archived_total_count", 0))
+            t.archived_good_count = int(m_data.get("archived_good_count", 0))
+            t.archived_defect_count = int(m_data.get("archived_defect_count", 0))
+            t.archived_uninspected_count = int(m_data.get("archived_uninspected_count", 0))
+            t.archived_longest_active_ms = int(m_data.get("archived_longest_active_ms", 0))
             t.pending_output_units = deque(m_data.get("pending_output_units", []))
             t.active_unit_id = m_data.get("active_unit_id")
             t.active_unit_inferred = bool(m_data.get("active_unit_inferred", False))
@@ -799,6 +1170,11 @@ class TwinState:
                 for s in m_data["segments"]
             ]
             t.heartbeat_timestamps = [int(x) for x in m_data["heartbeat_timestamps"]]
+            t.hb_archived_start_ts = m_data.get("hb_archived_start_ts")
+            t.hb_archived_until_ts = m_data.get("hb_archived_until_ts")
+            t.archived_hb_gaps = [
+                (int(g[0]), int(g[1])) for g in m_data.get("archived_hb_gaps", [])
+            ]
             t.cycles = [
                 CycleRecord(
                     unit_id=str(c["unit_id"]),
@@ -835,9 +1211,6 @@ class TwinState:
                     co_occurring=[str(x) for x in a["co_occurring"]],
                 )
                 for a in m_data["anomalies"]
-            ]
-            t.state_change_events = [
-                (int(item[0]), str(item[1])) for item in m_data.get("state_change_events", [])
             ]
             t.state_change_events = [
                 (int(item[0]), str(item[1])) for item in m_data.get("state_change_events", [])

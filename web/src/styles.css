@@ -92,6 +92,12 @@ body {
   font-size: 0.9rem;
 }
 
+.info-banner {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 116, 144, 0.24);
+  color: #bae6fd;
+}
+
 .bottleneck-banner {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
