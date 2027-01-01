@@ -1,4 +1,4 @@
-# Virtual-Works v2 — Hierarchical Multi-Agent Digital Twin
+# Virtual-Indus v2 — Hierarchical Multi-Agent Digital Twin
 
 > **Simulated data notice:** All default scenarios (`S0`–`S7`), numeric thresholds in `config/line.yaml` (`is_placeholder: true`), and benchmark outputs in `docs/results.md` use simulated telemetry (`data_source: "simulated"`).
 
