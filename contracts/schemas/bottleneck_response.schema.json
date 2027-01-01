@@ -1,0 +1,283 @@
+{
+  "$defs": {
+    "BottleneckArrow": {
+      "additionalProperties": false,
+      "description": "Directed starvation/blocking arrow between adjacent machines.",
+      "properties": {
+        "from_blocked_share": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "From Blocked Share",
+          "type": "number"
+        },
+        "from_machine_id": {
+          "title": "From Machine Id",
+          "type": "string"
+        },
+        "to_machine_id": {
+          "title": "To Machine Id",
+          "type": "string"
+        },
+        "to_starved_share": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "To Starved Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "from_machine_id",
+        "to_machine_id",
+        "from_blocked_share",
+        "to_starved_share"
+      ],
+      "title": "BottleneckArrow",
+      "type": "object"
+    },
+    "BottleneckMethodAResult": {
+      "additionalProperties": false,
+      "description": "Method A (active period) bottleneck verdict and window breakdown.",
+      "properties": {
+        "active_durations_ms": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Active Durations Ms",
+          "type": "object"
+        },
+        "bottleneck_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bottleneck Machine Id"
+        },
+        "momentary_shares": {
+          "additionalProperties": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Momentary Shares",
+          "type": "object"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "shift_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Shift Count",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/BottleneckStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "BottleneckMethodAResult",
+      "type": "object"
+    },
+    "BottleneckMethodBResult": {
+      "additionalProperties": false,
+      "description": "Method B (blocking/starvation arrows) bottleneck verdict.",
+      "properties": {
+        "arrows": {
+          "items": {
+            "$ref": "#/$defs/BottleneckArrow"
+          },
+          "title": "Arrows",
+          "type": "array"
+        },
+        "blocked_shares": {
+          "additionalProperties": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Blocked Shares",
+          "type": "object"
+        },
+        "bottleneck_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bottleneck Machine Id"
+        },
+        "candidate_scores": {
+          "additionalProperties": {
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Candidate Scores",
+          "type": "object"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "starved_shares": {
+          "additionalProperties": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Starved Shares",
+          "type": "object"
+        },
+        "status": {
+          "$ref": "#/$defs/BottleneckStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "BottleneckMethodBResult",
+      "type": "object"
+    },
+    "BottleneckStatus": {
+      "description": "Whether bottleneck detection yielded a valid verdict.",
+      "enum": [
+        "verdict",
+        "no_verdict"
+      ],
+      "title": "BottleneckStatus",
+      "type": "string"
+    },
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Response model for GET /bottleneck.",
+  "properties": {
+    "agreement": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Agreement"
+    },
+    "as_of_ts": {
+      "minimum": 0,
+      "title": "As Of Ts",
+      "type": "integer"
+    },
+    "method_a": {
+      "$ref": "#/$defs/BottleneckMethodAResult"
+    },
+    "method_b": {
+      "$ref": "#/$defs/BottleneckMethodBResult"
+    },
+    "pending_candidate_machine_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pending Candidate Machine Id"
+    },
+    "pending_since_ts": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pending Since Ts"
+    },
+    "persistence_ms": {
+      "exclusiveMinimum": 0,
+      "title": "Persistence Ms",
+      "type": "integer"
+    },
+    "provenance": {
+      "$ref": "#/$defs/ProvenanceTag",
+      "default": "inference"
+    },
+    "reported_bottleneck_machine_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reported Bottleneck Machine Id"
+    },
+    "status": {
+      "$ref": "#/$defs/BottleneckStatus"
+    },
+    "window_ms": {
+      "exclusiveMinimum": 0,
+      "title": "Window Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "as_of_ts",
+    "window_ms",
+    "status",
+    "persistence_ms",
+    "method_a",
+    "method_b"
+  ],
+  "title": "BottleneckResponse",
+  "type": "object"
+}

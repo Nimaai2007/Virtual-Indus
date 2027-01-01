@@ -1,0 +1,26 @@
+scenario_id: "S4"
+name: "M5 Jam Propagating Upstream Blocking"
+description: "M5 jams DOWN, filling B4->B1 and propagating BLOCKED state upstream M4->M3->M2->M1."
+seed: 104
+duration_s: 300
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults:
+  - fault_id: "f_s4_m5_jam"
+    fault_type: "machine_jam"
+    machine_id: "M5"
+    signal: "spindle_current_a"
+    start_offset_s: 60
+    duration_s: 90
+    magnitude: 1.0
+    causal_to_defect: false
+    description: "M5 jams for 90 s, filling all upstream buffers and cascading BLOCKED upstream."
+ground_truth:
+  expected_anomaly_machines: ["M5"]
+  expected_root_cause_machine: "M5"
+  expected_root_cause_signal: "spindle_current_a"
+  non_causal_coincident_machines: []
+  expected_missing_data_machines: []
+  expected_bottleneck_machine: "M5"
+  notes: "M5 jam triggers progressive upstream blocking M4 -> M3 -> M2 -> M1."

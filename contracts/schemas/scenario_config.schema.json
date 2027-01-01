@@ -1,0 +1,233 @@
+{
+  "$defs": {
+    "FaultInjectionSpec": {
+      "additionalProperties": false,
+      "description": "Fault schedule item visible ONLY to the plant simulator and evaluator.",
+      "properties": {
+        "causal_to_defect": {
+          "default": false,
+          "title": "Causal To Defect",
+          "type": "boolean"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "downstream_effect_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Downstream Effect Machine Id"
+        },
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "fault_id": {
+          "title": "Fault Id",
+          "type": "string"
+        },
+        "fault_type": {
+          "$ref": "#/$defs/FaultType"
+        },
+        "machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Machine Id"
+        },
+        "magnitude": {
+          "default": 1.0,
+          "title": "Magnitude",
+          "type": "number"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal"
+        },
+        "start_offset_s": {
+          "minimum": 0,
+          "title": "Start Offset S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fault_id",
+        "fault_type",
+        "start_offset_s",
+        "duration_s",
+        "description"
+      ],
+      "title": "FaultInjectionSpec",
+      "type": "object"
+    },
+    "FaultType": {
+      "description": "Supported simulator fault injection mechanisms.",
+      "enum": [
+        "motor_temp_drift_and_slowdown",
+        "pressure_drop_quality_defect",
+        "local_defect_burst",
+        "sensor_silent",
+        "machine_jam",
+        "coincident_noise_spike",
+        "core_offline",
+        "llm_offline"
+      ],
+      "title": "FaultType",
+      "type": "string"
+    },
+    "ScenarioGroundTruth": {
+      "additionalProperties": false,
+      "description": "Ground-truth expectations used exclusively by the evaluator.",
+      "properties": {
+        "expected_anomaly_machines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Anomaly Machines",
+          "type": "array"
+        },
+        "expected_bottleneck_machine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Bottleneck Machine"
+        },
+        "expected_missing_data_machines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Missing Data Machines",
+          "type": "array"
+        },
+        "expected_root_cause_machine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Root Cause Machine"
+        },
+        "expected_root_cause_signal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Root Cause Signal"
+        },
+        "non_causal_coincident_machines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Non Causal Coincident Machines",
+          "type": "array"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "title": "ScenarioGroundTruth",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Scenario definition consumed by plant simulator and evaluator.",
+  "properties": {
+    "data_source": {
+      "const": "simulated",
+      "default": "simulated",
+      "title": "Data Source",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "duration_s": {
+      "exclusiveMinimum": 0,
+      "title": "Duration S",
+      "type": "integer"
+    },
+    "faults": {
+      "items": {
+        "$ref": "#/$defs/FaultInjectionSpec"
+      },
+      "title": "Faults",
+      "type": "array"
+    },
+    "ground_truth": {
+      "$ref": "#/$defs/ScenarioGroundTruth"
+    },
+    "line_config_path": {
+      "default": "config/line.yaml",
+      "title": "Line Config Path",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "scenario_id": {
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "tick_ms": {
+      "default": 100,
+      "exclusiveMinimum": 0,
+      "title": "Tick Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "scenario_id",
+    "name",
+    "description",
+    "seed",
+    "duration_s",
+    "ground_truth"
+  ],
+  "title": "ScenarioConfig",
+  "type": "object"
+}

@@ -1,0 +1,35 @@
+scenario_id: "S5"
+name: "Two Simultaneous Faults"
+description: "M2 experiences thermal slowdown while M4 jams concurrently, creating compound line losses."
+seed: 105
+duration_s: 360
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults:
+  - fault_id: "f_s5_m2_overheat"
+    fault_type: "motor_temp_drift_and_slowdown"
+    machine_id: "M2"
+    signal: "motor_temp_c"
+    start_offset_s: 60
+    duration_s: 180
+    magnitude: 1.30
+    causal_to_defect: false
+    description: "M2 overheats and slows down."
+  - fault_id: "f_s5_m4_jam"
+    fault_type: "machine_jam"
+    machine_id: "M4"
+    signal: "spindle_current_a"
+    start_offset_s: 110
+    duration_s: 60
+    magnitude: 1.0
+    causal_to_defect: false
+    description: "M4 jams concurrently during M2 thermal slowdown."
+ground_truth:
+  expected_anomaly_machines: ["M2", "M4"]
+  expected_root_cause_machine: "M4"
+  expected_root_cause_signal: "spindle_current_a"
+  non_causal_coincident_machines: []
+  expected_missing_data_machines: []
+  expected_bottleneck_machine: "M2"
+  notes: "Both M2 slowdown and M4 jam occur simultaneously."

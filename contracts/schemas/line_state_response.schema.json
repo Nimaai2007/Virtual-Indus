@@ -1,0 +1,324 @@
+{
+  "$defs": {
+    "BufferSnapshot": {
+      "additionalProperties": false,
+      "description": "Current twin view of a finite inter-machine buffer.",
+      "properties": {
+        "buffer_id": {
+          "title": "Buffer Id",
+          "type": "string"
+        },
+        "capacity": {
+          "minimum": 0,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "downstream_machine_id": {
+          "title": "Downstream Machine Id",
+          "type": "string"
+        },
+        "fill_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Fill Ratio",
+          "type": "number"
+        },
+        "level": {
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "upstream_machine_id": {
+          "title": "Upstream Machine Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buffer_id",
+        "upstream_machine_id",
+        "downstream_machine_id",
+        "level",
+        "capacity",
+        "fill_ratio"
+      ],
+      "title": "BufferSnapshot",
+      "type": "object"
+    },
+    "ClockSkewAlert": {
+      "additionalProperties": false,
+      "description": "Flagged clock skew exceeding the configured threshold.",
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "ingest_ts": {
+          "minimum": 0,
+          "title": "Ingest Ts",
+          "type": "integer"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "machine_ts": {
+          "minimum": 0,
+          "title": "Machine Ts",
+          "type": "integer"
+        },
+        "skew_ms": {
+          "title": "Skew Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "machine_id",
+        "event_id",
+        "machine_ts",
+        "ingest_ts",
+        "skew_ms"
+      ],
+      "title": "ClockSkewAlert",
+      "type": "object"
+    },
+    "DataSource": {
+      "description": "Origin of telemetry events.",
+      "enum": [
+        "simulated",
+        "real"
+      ],
+      "title": "DataSource",
+      "type": "string"
+    },
+    "MachineSnapshot": {
+      "additionalProperties": false,
+      "description": "Current twin view of a single machine.",
+      "properties": {
+        "clock_skew_flagged": {
+          "default": false,
+          "title": "Clock Skew Flagged",
+          "type": "boolean"
+        },
+        "clock_skew_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clock Skew Ms"
+        },
+        "current_unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Unit Id"
+        },
+        "data_quality_issues": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Data Quality Issues",
+          "type": "array"
+        },
+        "last_event_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Event Ts"
+        },
+        "last_heartbeat_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Heartbeat Ts"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "outbox_depth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outbox Depth"
+        },
+        "stale": {
+          "default": true,
+          "title": "Stale",
+          "type": "boolean"
+        },
+        "stale_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stale Reason"
+        },
+        "state": {
+          "$ref": "#/$defs/MachineState"
+        },
+        "state_since_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Since Ts"
+        }
+      },
+      "required": [
+        "machine_id",
+        "state"
+      ],
+      "title": "MachineSnapshot",
+      "type": "object"
+    },
+    "MachineState": {
+      "description": "Allowed states for a machine in the serial line.",
+      "enum": [
+        "PRODUCING",
+        "STARVED",
+        "BLOCKED",
+        "DOWN",
+        "SETUP",
+        "UNKNOWN"
+      ],
+      "title": "MachineState",
+      "type": "string"
+    },
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Response model for GET /state.",
+  "properties": {
+    "as_of_ts": {
+      "minimum": 0,
+      "title": "As Of Ts",
+      "type": "integer"
+    },
+    "buffers": {
+      "items": {
+        "$ref": "#/$defs/BufferSnapshot"
+      },
+      "title": "Buffers",
+      "type": "array"
+    },
+    "clock_skew_alerts": {
+      "items": {
+        "$ref": "#/$defs/ClockSkewAlert"
+      },
+      "title": "Clock Skew Alerts",
+      "type": "array"
+    },
+    "data_source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DataSource"
+        },
+        {
+          "enum": [
+            "mixed",
+            "unknown"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": "unknown",
+      "title": "Data Source"
+    },
+    "last_applied_event_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Applied Event Id"
+    },
+    "line_id": {
+      "title": "Line Id",
+      "type": "string"
+    },
+    "machines": {
+      "items": {
+        "$ref": "#/$defs/MachineSnapshot"
+      },
+      "title": "Machines",
+      "type": "array"
+    },
+    "provenance": {
+      "$ref": "#/$defs/ProvenanceTag",
+      "default": "observed"
+    },
+    "total_events_applied": {
+      "minimum": 0,
+      "title": "Total Events Applied",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "line_id",
+    "as_of_ts",
+    "total_events_applied",
+    "machines",
+    "buffers"
+  ],
+  "title": "LineStateResponse",
+  "type": "object"
+}

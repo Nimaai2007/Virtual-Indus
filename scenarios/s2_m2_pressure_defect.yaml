@@ -1,0 +1,27 @@
+scenario_id: "S2"
+name: "M2 Pressure Drop Causing Downstream M4 Defects"
+description: "M2 forming pressure drops, causing latent defects detected later at M4 inline inspection."
+seed: 102
+duration_s: 420
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults:
+  - fault_id: "f_s2_m2_pressure_drop"
+    fault_type: "pressure_drop_quality_defect"
+    machine_id: "M2"
+    signal: "pressure_bar"
+    start_offset_s: 120
+    duration_s: 150
+    magnitude: 1.0
+    downstream_effect_machine_id: "M4"
+    causal_to_defect: true
+    description: "M2 pressure drops by 2.4 bar, causing latent part defects inspected at M4."
+ground_truth:
+  expected_anomaly_machines: ["M2"]
+  expected_root_cause_machine: "M2"
+  expected_root_cause_signal: "pressure_bar"
+  non_causal_coincident_machines: []
+  expected_missing_data_machines: []
+  expected_bottleneck_machine: "M3"
+  notes: "Exposed and unexposed groups at M4 each exceed 20 units."

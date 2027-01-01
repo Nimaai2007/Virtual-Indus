@@ -1,0 +1,61 @@
+[project]
+name = "virtual-indus-v2"
+version = "2.0.0"
+description = "Hierarchical multi-agent digital twin for a 5-machine serial manufacturing line"
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = [
+    "fastapi==0.170.9",
+    "httpx==0.29.0",
+    "jsonschema==4.26.0",
+    "numpy==2.6.0",
+    "paho-mqtt==2.2.0",
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.5",
+    "pyyaml==6.0.5",
+    "uvicorn==0.58.0",
+    "websockets==17.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx2==2.18.4",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "scikit-learn==1.10.0",
+    "types-jsonschema==4.26.0.20261230",
+    "types-pyyaml==6.0.12.20261230",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+disallow_any_generics = true
+plugins = ["pydantic.mypy"]
+mypy_path = "."
+packages = ["contracts", "plant", "edge", "core", "reasoner", "eval"]
+exclude = ["^\\.venv/", "^web/", "^Virtual-Indus"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = false
+
+[[tool.mypy.overrides]]
+module = ["sklearn", "sklearn.*"]
+ignore_missing_imports = true

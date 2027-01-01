@@ -1,0 +1,3203 @@
+{
+  "$defs": {
+    "AnomalyEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a threshold, EWMA drift, or ML anomaly fires.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AnomalyPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "anomaly",
+          "default": "anomaly",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "AnomalyEvent",
+      "type": "object"
+    },
+    "AnomalyPayload": {
+      "additionalProperties": false,
+      "description": "Statistical or rule-based sensor/cycle anomaly observation.",
+      "properties": {
+        "baseline": {
+          "title": "Baseline",
+          "type": "number"
+        },
+        "co_occurring": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Co Occurring",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "signal": {
+          "title": "Signal",
+          "type": "string"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "window_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window Ms"
+        }
+      },
+      "required": [
+        "kind",
+        "signal",
+        "value",
+        "baseline"
+      ],
+      "title": "AnomalyPayload",
+      "type": "object"
+    },
+    "AskRequest": {
+      "additionalProperties": false,
+      "description": "Request body for POST /ask.",
+      "properties": {
+        "incident_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Incident Id"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "title": "AskRequest",
+      "type": "object"
+    },
+    "AskResponse": {
+      "additionalProperties": false,
+      "description": "Response body for POST /ask.",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasonerOutput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "rejected_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rejected Reasons",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "answered",
+            "fallback",
+            "offline"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "template_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Summary"
+        }
+      },
+      "required": [
+        "question",
+        "status"
+      ],
+      "title": "AskResponse",
+      "type": "object"
+    },
+    "BottleneckArrow": {
+      "additionalProperties": false,
+      "description": "Directed starvation/blocking arrow between adjacent machines.",
+      "properties": {
+        "from_blocked_share": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "From Blocked Share",
+          "type": "number"
+        },
+        "from_machine_id": {
+          "title": "From Machine Id",
+          "type": "string"
+        },
+        "to_machine_id": {
+          "title": "To Machine Id",
+          "type": "string"
+        },
+        "to_starved_share": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "To Starved Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "from_machine_id",
+        "to_machine_id",
+        "from_blocked_share",
+        "to_starved_share"
+      ],
+      "title": "BottleneckArrow",
+      "type": "object"
+    },
+    "BottleneckMethodAResult": {
+      "additionalProperties": false,
+      "description": "Method A (active period) bottleneck verdict and window breakdown.",
+      "properties": {
+        "active_durations_ms": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Active Durations Ms",
+          "type": "object"
+        },
+        "bottleneck_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bottleneck Machine Id"
+        },
+        "momentary_shares": {
+          "additionalProperties": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Momentary Shares",
+          "type": "object"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "shift_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Shift Count",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/BottleneckStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "BottleneckMethodAResult",
+      "type": "object"
+    },
+    "BottleneckMethodBResult": {
+      "additionalProperties": false,
+      "description": "Method B (blocking/starvation arrows) bottleneck verdict.",
+      "properties": {
+        "arrows": {
+          "items": {
+            "$ref": "#/$defs/BottleneckArrow"
+          },
+          "title": "Arrows",
+          "type": "array"
+        },
+        "blocked_shares": {
+          "additionalProperties": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Blocked Shares",
+          "type": "object"
+        },
+        "bottleneck_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bottleneck Machine Id"
+        },
+        "candidate_scores": {
+          "additionalProperties": {
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Candidate Scores",
+          "type": "object"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "starved_shares": {
+          "additionalProperties": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "title": "Starved Shares",
+          "type": "object"
+        },
+        "status": {
+          "$ref": "#/$defs/BottleneckStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "BottleneckMethodBResult",
+      "type": "object"
+    },
+    "BottleneckResponse": {
+      "additionalProperties": false,
+      "description": "Response model for GET /bottleneck.",
+      "properties": {
+        "agreement": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agreement"
+        },
+        "as_of_ts": {
+          "minimum": 0,
+          "title": "As Of Ts",
+          "type": "integer"
+        },
+        "method_a": {
+          "$ref": "#/$defs/BottleneckMethodAResult"
+        },
+        "method_b": {
+          "$ref": "#/$defs/BottleneckMethodBResult"
+        },
+        "pending_candidate_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pending Candidate Machine Id"
+        },
+        "pending_since_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pending Since Ts"
+        },
+        "persistence_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Persistence Ms",
+          "type": "integer"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "inference"
+        },
+        "reported_bottleneck_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reported Bottleneck Machine Id"
+        },
+        "status": {
+          "$ref": "#/$defs/BottleneckStatus"
+        },
+        "window_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Window Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "as_of_ts",
+        "window_ms",
+        "status",
+        "persistence_ms",
+        "method_a",
+        "method_b"
+      ],
+      "title": "BottleneckResponse",
+      "type": "object"
+    },
+    "BottleneckStatus": {
+      "description": "Whether bottleneck detection yielded a valid verdict.",
+      "enum": [
+        "verdict",
+        "no_verdict"
+      ],
+      "title": "BottleneckStatus",
+      "type": "string"
+    },
+    "BufferConfig": {
+      "additionalProperties": false,
+      "description": "Finite buffer connecting two consecutive machines.",
+      "properties": {
+        "capacity": {
+          "exclusiveMinimum": 0,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "downstream_machine_id": {
+          "title": "Downstream Machine Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "initial_level": {
+          "minimum": 0,
+          "title": "Initial Level",
+          "type": "integer"
+        },
+        "transfer_time_ms": {
+          "minimum": 0,
+          "title": "Transfer Time Ms",
+          "type": "integer"
+        },
+        "upstream_machine_id": {
+          "title": "Upstream Machine Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "upstream_machine_id",
+        "downstream_machine_id",
+        "capacity",
+        "initial_level",
+        "transfer_time_ms"
+      ],
+      "title": "BufferConfig",
+      "type": "object"
+    },
+    "BufferSnapshot": {
+      "additionalProperties": false,
+      "description": "Current twin view of a finite inter-machine buffer.",
+      "properties": {
+        "buffer_id": {
+          "title": "Buffer Id",
+          "type": "string"
+        },
+        "capacity": {
+          "minimum": 0,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "downstream_machine_id": {
+          "title": "Downstream Machine Id",
+          "type": "string"
+        },
+        "fill_ratio": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Fill Ratio",
+          "type": "number"
+        },
+        "level": {
+          "minimum": 0,
+          "title": "Level",
+          "type": "integer"
+        },
+        "upstream_machine_id": {
+          "title": "Upstream Machine Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buffer_id",
+        "upstream_machine_id",
+        "downstream_machine_id",
+        "level",
+        "capacity",
+        "fill_ratio"
+      ],
+      "title": "BufferSnapshot",
+      "type": "object"
+    },
+    "ClockSkewAlert": {
+      "additionalProperties": false,
+      "description": "Flagged clock skew exceeding the configured threshold.",
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "ingest_ts": {
+          "minimum": 0,
+          "title": "Ingest Ts",
+          "type": "integer"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "machine_ts": {
+          "minimum": 0,
+          "title": "Machine Ts",
+          "type": "integer"
+        },
+        "skew_ms": {
+          "title": "Skew Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "machine_id",
+        "event_id",
+        "machine_ts",
+        "ingest_ts",
+        "skew_ms"
+      ],
+      "title": "ClockSkewAlert",
+      "type": "object"
+    },
+    "ConfidenceLevel": {
+      "description": "Reasoner confidence levels.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "CoreSettings": {
+      "additionalProperties": false,
+      "description": "Twin core ordering, staleness, and bottleneck timing thresholds.",
+      "properties": {
+        "bottleneck_persistence_ms": {
+          "default": 30000,
+          "exclusiveMinimum": 0,
+          "title": "Bottleneck Persistence Ms",
+          "type": "integer"
+        },
+        "clock_skew_threshold_ms": {
+          "default": 500,
+          "exclusiveMinimum": 0,
+          "title": "Clock Skew Threshold Ms",
+          "type": "integer"
+        },
+        "heartbeat_timeout_ms": {
+          "default": 3000,
+          "exclusiveMinimum": 0,
+          "title": "Heartbeat Timeout Ms",
+          "type": "integer"
+        },
+        "lateness_window_ms": {
+          "default": 2000,
+          "exclusiveMinimum": 0,
+          "title": "Lateness Window Ms",
+          "type": "integer"
+        },
+        "rolling_window_ms": {
+          "default": 300000,
+          "exclusiveMinimum": 0,
+          "title": "Rolling Window Ms",
+          "type": "integer"
+        },
+        "snapshot_interval_events": {
+          "default": 200,
+          "exclusiveMinimum": 0,
+          "title": "Snapshot Interval Events",
+          "type": "integer"
+        }
+      },
+      "title": "CoreSettings",
+      "type": "object"
+    },
+    "CycleCompleteEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a unit finishes processing on a machine.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/CycleCompletePayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "cycle_complete",
+          "default": "cycle_complete",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "CycleCompleteEvent",
+      "type": "object"
+    },
+    "CycleCompletePayload": {
+      "additionalProperties": false,
+      "description": "Completion of one unit at a machine.",
+      "properties": {
+        "cycle_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Cycle Ms",
+          "type": "number"
+        },
+        "ended_ts": {
+          "minimum": 0,
+          "title": "Ended Ts",
+          "type": "integer"
+        },
+        "ideal_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ideal Ms",
+          "type": "number"
+        },
+        "started_ts": {
+          "minimum": 0,
+          "title": "Started Ts",
+          "type": "integer"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        }
+      },
+      "required": [
+        "started_ts",
+        "ended_ts",
+        "cycle_ms",
+        "ideal_ms"
+      ],
+      "title": "CycleCompletePayload",
+      "type": "object"
+    },
+    "DataQualityEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a machine sensor signal is missing, stuck, or out of range.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/DataQualityPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "data_quality",
+          "default": "data_quality",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "DataQualityEvent",
+      "type": "object"
+    },
+    "DataQualityPayload": {
+      "additionalProperties": false,
+      "description": "Sensor data quality degradation observation.",
+      "properties": {
+        "problem": {
+          "$ref": "#/$defs/DataQualityProblem"
+        },
+        "signal": {
+          "title": "Signal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal",
+        "problem"
+      ],
+      "title": "DataQualityPayload",
+      "type": "object"
+    },
+    "DataQualityProblem": {
+      "description": "Edge sensor health issues.",
+      "enum": [
+        "missing",
+        "stuck",
+        "out_of_range"
+      ],
+      "title": "DataQualityProblem",
+      "type": "string"
+    },
+    "DataSource": {
+      "description": "Origin of telemetry events.",
+      "enum": [
+        "simulated",
+        "real"
+      ],
+      "title": "DataSource",
+      "type": "string"
+    },
+    "DecisionAction": {
+      "description": "Operator decision options on a recommendation (advisory only).",
+      "enum": [
+        "approve",
+        "reject",
+        "defer"
+      ],
+      "title": "DecisionAction",
+      "type": "string"
+    },
+    "EdgeSettings": {
+      "additionalProperties": false,
+      "description": "Edge agent runtime and anomaly detector parameters.",
+      "properties": {
+        "detector_version": {
+          "default": "edge-v2.0.0",
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "heartbeat_interval_ms": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Heartbeat Interval Ms",
+          "type": "integer"
+        },
+        "iforest_contamination": {
+          "default": 0.05,
+          "exclusiveMaximum": 0.5,
+          "exclusiveMinimum": 0.0,
+          "title": "Iforest Contamination",
+          "type": "number"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "window_ms": {
+          "default": 5000,
+          "exclusiveMinimum": 0,
+          "title": "Window Ms",
+          "type": "integer"
+        }
+      },
+      "title": "EdgeSettings",
+      "type": "object"
+    },
+    "ExposureComparison": {
+      "additionalProperties": false,
+      "description": "Defect-rate association between an upstream anomaly and downstream units.",
+      "properties": {
+        "anomaly_kind": {
+          "title": "Anomaly Kind",
+          "type": "string"
+        },
+        "anomaly_signal": {
+          "title": "Anomaly Signal",
+          "type": "string"
+        },
+        "association_summary": {
+          "title": "Association Summary",
+          "type": "string"
+        },
+        "exposed_defect_rate": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exposed Defect Rate"
+        },
+        "exposed_defects": {
+          "minimum": 0,
+          "title": "Exposed Defects",
+          "type": "integer"
+        },
+        "exposed_total": {
+          "minimum": 0,
+          "title": "Exposed Total",
+          "type": "integer"
+        },
+        "insufficient_evidence": {
+          "title": "Insufficient Evidence",
+          "type": "boolean"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "inference"
+        },
+        "supporting_event_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supporting Event Ids",
+          "type": "array"
+        },
+        "unexposed_defect_rate": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unexposed Defect Rate"
+        },
+        "unexposed_defects": {
+          "minimum": 0,
+          "title": "Unexposed Defects",
+          "type": "integer"
+        },
+        "unexposed_total": {
+          "minimum": 0,
+          "title": "Unexposed Total",
+          "type": "integer"
+        },
+        "upstream_machine_id": {
+          "title": "Upstream Machine Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upstream_machine_id",
+        "anomaly_kind",
+        "anomaly_signal",
+        "exposed_total",
+        "exposed_defects",
+        "unexposed_total",
+        "unexposed_defects",
+        "insufficient_evidence",
+        "association_summary"
+      ],
+      "title": "ExposureComparison",
+      "type": "object"
+    },
+    "FaultInjectionSpec": {
+      "additionalProperties": false,
+      "description": "Fault schedule item visible ONLY to the plant simulator and evaluator.",
+      "properties": {
+        "causal_to_defect": {
+          "default": false,
+          "title": "Causal To Defect",
+          "type": "boolean"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "downstream_effect_machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Downstream Effect Machine Id"
+        },
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "fault_id": {
+          "title": "Fault Id",
+          "type": "string"
+        },
+        "fault_type": {
+          "$ref": "#/$defs/FaultType"
+        },
+        "machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Machine Id"
+        },
+        "magnitude": {
+          "default": 1.0,
+          "title": "Magnitude",
+          "type": "number"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal"
+        },
+        "start_offset_s": {
+          "minimum": 0,
+          "title": "Start Offset S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fault_id",
+        "fault_type",
+        "start_offset_s",
+        "duration_s",
+        "description"
+      ],
+      "title": "FaultInjectionSpec",
+      "type": "object"
+    },
+    "FaultType": {
+      "description": "Supported simulator fault injection mechanisms.",
+      "enum": [
+        "motor_temp_drift_and_slowdown",
+        "pressure_drop_quality_defect",
+        "local_defect_burst",
+        "sensor_silent",
+        "machine_jam",
+        "coincident_noise_spike",
+        "core_offline",
+        "llm_offline"
+      ],
+      "title": "FaultType",
+      "type": "string"
+    },
+    "HeartbeatEvent": {
+      "additionalProperties": false,
+      "description": "Periodic 1 s health heartbeat emitted by each edge agent.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/HeartbeatPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "heartbeat",
+          "default": "heartbeat",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "HeartbeatEvent",
+      "type": "object"
+    },
+    "HeartbeatPayload": {
+      "additionalProperties": false,
+      "description": "Periodic 1 Hz liveness event emitted by an edge agent.",
+      "properties": {
+        "outbox_depth": {
+          "minimum": 0,
+          "title": "Outbox Depth",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/MachineState"
+        }
+      },
+      "required": [
+        "state",
+        "outbox_depth"
+      ],
+      "title": "HeartbeatPayload",
+      "type": "object"
+    },
+    "IncidentDetailResponse": {
+      "additionalProperties": false,
+      "description": "Response model for GET /incidents/{id}.",
+      "properties": {
+        "incident": {
+          "$ref": "#/$defs/IncidentRecord"
+        }
+      },
+      "required": [
+        "incident"
+      ],
+      "title": "IncidentDetailResponse",
+      "type": "object"
+    },
+    "IncidentListResponse": {
+      "additionalProperties": false,
+      "description": "Response model for GET /incidents.",
+      "properties": {
+        "incidents": {
+          "items": {
+            "$ref": "#/$defs/IncidentRecord"
+          },
+          "title": "Incidents",
+          "type": "array"
+        }
+      },
+      "title": "IncidentListResponse",
+      "type": "object"
+    },
+    "IncidentRecord": {
+      "additionalProperties": false,
+      "description": "Full incident record generated deterministically and enriched asynchronously.",
+      "properties": {
+        "affected_machine_id": {
+          "title": "Affected Machine Id",
+          "type": "string"
+        },
+        "evidence_event_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Event Ids",
+          "type": "array"
+        },
+        "exposure_comparisons": {
+          "items": {
+            "$ref": "#/$defs/ExposureComparison"
+          },
+          "title": "Exposure Comparisons",
+          "type": "array"
+        },
+        "incident_id": {
+          "title": "Incident Id",
+          "type": "string"
+        },
+        "llm_explanation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasonerOutput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "llm_status": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "completed",
+            "fallback",
+            "offline"
+          ],
+          "title": "Llm Status",
+          "type": "string"
+        },
+        "opened_ts": {
+          "minimum": 0,
+          "title": "Opened Ts",
+          "type": "integer"
+        },
+        "recommendations": {
+          "items": {
+            "$ref": "#/$defs/RecommendationItem"
+          },
+          "title": "Recommendations",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/IncidentStatus",
+          "default": "open"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/IncidentTrigger"
+        },
+        "updated_ts": {
+          "minimum": 0,
+          "title": "Updated Ts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "incident_id",
+        "trigger",
+        "opened_ts",
+        "updated_ts",
+        "affected_machine_id",
+        "title",
+        "summary"
+      ],
+      "title": "IncidentRecord",
+      "type": "object"
+    },
+    "IncidentSettings": {
+      "additionalProperties": false,
+      "description": "Deterministic incident builder thresholds.",
+      "properties": {
+        "defect_rate_limit": {
+          "default": 0.05,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Defect Rate Limit",
+          "type": "number"
+        },
+        "incident_lookback_ms": {
+          "default": 300000,
+          "exclusiveMinimum": 0,
+          "title": "Incident Lookback Ms",
+          "type": "integer"
+        },
+        "min_exposure_samples": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Min Exposure Samples",
+          "type": "integer"
+        },
+        "oee_drop_threshold": {
+          "default": 0.15,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Oee Drop Threshold",
+          "type": "number"
+        }
+      },
+      "title": "IncidentSettings",
+      "type": "object"
+    },
+    "IncidentStatus": {
+      "description": "Lifecycle status of an incident.",
+      "enum": [
+        "open",
+        "acknowledged",
+        "resolved"
+      ],
+      "title": "IncidentStatus",
+      "type": "string"
+    },
+    "IncidentTrigger": {
+      "description": "Deterministic triggers that open a line incident.",
+      "enum": [
+        "machine_down",
+        "defect_rate_exceeded",
+        "bottleneck_changed",
+        "sharp_oee_drop"
+      ],
+      "title": "IncidentTrigger",
+      "type": "string"
+    },
+    "InspectionEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted for a quality verdict on a produced unit.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/InspectionPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "inspection",
+          "default": "inspection",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "InspectionEvent",
+      "type": "object"
+    },
+    "InspectionPayload": {
+      "additionalProperties": false,
+      "description": "Quality check observation for a unit (sensor-based; image_ref optional).",
+      "properties": {
+        "image_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Ref"
+        },
+        "score": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "verdict": {
+          "$ref": "#/$defs/InspectionVerdict"
+        }
+      },
+      "required": [
+        "verdict",
+        "score"
+      ],
+      "title": "InspectionPayload",
+      "type": "object"
+    },
+    "InspectionVerdict": {
+      "description": "Part quality verdict from an inspection station.",
+      "enum": [
+        "ok",
+        "defect"
+      ],
+      "title": "InspectionVerdict",
+      "type": "string"
+    },
+    "LineConfig": {
+      "additionalProperties": false,
+      "description": "Complete serial line topology and runtime configuration.",
+      "properties": {
+        "buffers": {
+          "items": {
+            "$ref": "#/$defs/BufferConfig"
+          },
+          "minItems": 1,
+          "title": "Buffers",
+          "type": "array"
+        },
+        "core": {
+          "$ref": "#/$defs/CoreSettings"
+        },
+        "edge": {
+          "$ref": "#/$defs/EdgeSettings"
+        },
+        "incidents": {
+          "$ref": "#/$defs/IncidentSettings"
+        },
+        "is_placeholder": {
+          "default": true,
+          "title": "Is Placeholder",
+          "type": "boolean"
+        },
+        "line_id": {
+          "default": "1",
+          "title": "Line Id",
+          "type": "string"
+        },
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/MachineConfig"
+          },
+          "minItems": 2,
+          "title": "Machines",
+          "type": "array"
+        },
+        "planned_breaks": {
+          "items": {
+            "$ref": "#/$defs/PlannedBreakConfig"
+          },
+          "title": "Planned Breaks",
+          "type": "array"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "shift_duration_s": {
+          "default": 28800,
+          "exclusiveMinimum": 0,
+          "title": "Shift Duration S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "machines",
+        "buffers"
+      ],
+      "title": "LineConfig",
+      "type": "object"
+    },
+    "LineEvent": {
+      "discriminator": {
+        "mapping": {
+          "anomaly": "#/$defs/AnomalyEvent",
+          "cycle_complete": "#/$defs/CycleCompleteEvent",
+          "data_quality": "#/$defs/DataQualityEvent",
+          "heartbeat": "#/$defs/HeartbeatEvent",
+          "inspection": "#/$defs/InspectionEvent",
+          "state_change": "#/$defs/StateChangeEvent"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StateChangeEvent"
+        },
+        {
+          "$ref": "#/$defs/CycleCompleteEvent"
+        },
+        {
+          "$ref": "#/$defs/AnomalyEvent"
+        },
+        {
+          "$ref": "#/$defs/InspectionEvent"
+        },
+        {
+          "$ref": "#/$defs/HeartbeatEvent"
+        },
+        {
+          "$ref": "#/$defs/DataQualityEvent"
+        }
+      ]
+    },
+    "LineStateResponse": {
+      "additionalProperties": false,
+      "description": "Response model for GET /state.",
+      "properties": {
+        "as_of_ts": {
+          "minimum": 0,
+          "title": "As Of Ts",
+          "type": "integer"
+        },
+        "buffers": {
+          "items": {
+            "$ref": "#/$defs/BufferSnapshot"
+          },
+          "title": "Buffers",
+          "type": "array"
+        },
+        "clock_skew_alerts": {
+          "items": {
+            "$ref": "#/$defs/ClockSkewAlert"
+          },
+          "title": "Clock Skew Alerts",
+          "type": "array"
+        },
+        "data_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataSource"
+            },
+            {
+              "enum": [
+                "mixed",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": "unknown",
+          "title": "Data Source"
+        },
+        "last_applied_event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Applied Event Id"
+        },
+        "line_id": {
+          "title": "Line Id",
+          "type": "string"
+        },
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/MachineSnapshot"
+          },
+          "title": "Machines",
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "observed"
+        },
+        "total_events_applied": {
+          "minimum": 0,
+          "title": "Total Events Applied",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "line_id",
+        "as_of_ts",
+        "total_events_applied",
+        "machines",
+        "buffers"
+      ],
+      "title": "LineStateResponse",
+      "type": "object"
+    },
+    "LossBreakdown": {
+      "additionalProperties": false,
+      "description": "Milliseconds spent in each mutually exclusive machine state over a window.",
+      "properties": {
+        "blocked_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Blocked Ms",
+          "type": "integer"
+        },
+        "down_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Down Ms",
+          "type": "integer"
+        },
+        "planned_break_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Planned Break Ms",
+          "type": "integer"
+        },
+        "producing_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Producing Ms",
+          "type": "integer"
+        },
+        "setup_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Setup Ms",
+          "type": "integer"
+        },
+        "starved_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Starved Ms",
+          "type": "integer"
+        },
+        "unknown_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Unknown Ms",
+          "type": "integer"
+        }
+      },
+      "title": "LossBreakdown",
+      "type": "object"
+    },
+    "MachineConfig": {
+      "additionalProperties": false,
+      "description": "Machine configuration in the serial production line.",
+      "properties": {
+        "cycle_delay_ratio": {
+          "exclusiveMinimum": 1.0,
+          "title": "Cycle Delay Ratio",
+          "type": "number"
+        },
+        "cycle_jitter_ms": {
+          "minimum": 0.0,
+          "title": "Cycle Jitter Ms",
+          "type": "number"
+        },
+        "emit_unit_id": {
+          "default": true,
+          "title": "Emit Unit Id",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "ideal_cycle_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ideal Cycle Ms",
+          "type": "number"
+        },
+        "inspection_enabled": {
+          "default": false,
+          "title": "Inspection Enabled",
+          "type": "boolean"
+        },
+        "inspection_signal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inspection Signal"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nominal_cycle_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Nominal Cycle Ms",
+          "type": "number"
+        },
+        "sensors": {
+          "items": {
+            "$ref": "#/$defs/SensorConfig"
+          },
+          "minItems": 1,
+          "title": "Sensors",
+          "type": "array"
+        },
+        "stage_index": {
+          "minimum": 0,
+          "title": "Stage Index",
+          "type": "integer"
+        },
+        "transfer_out_ms": {
+          "minimum": 0,
+          "title": "Transfer Out Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "stage_index",
+        "ideal_cycle_ms",
+        "nominal_cycle_ms",
+        "cycle_jitter_ms",
+        "transfer_out_ms",
+        "cycle_delay_ratio",
+        "sensors"
+      ],
+      "title": "MachineConfig",
+      "type": "object"
+    },
+    "MachineMetrics": {
+      "additionalProperties": false,
+      "description": "Per-machine OEE and loss breakdown over a time window.",
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Availability"
+        },
+        "defect_count": {
+          "minimum": 0,
+          "title": "Defect Count",
+          "type": "integer"
+        },
+        "good_count": {
+          "minimum": 0,
+          "title": "Good Count",
+          "type": "integer"
+        },
+        "losses": {
+          "$ref": "#/$defs/LossBreakdown"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "oee": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oee"
+        },
+        "performance": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Performance"
+        },
+        "planned_time_ms": {
+          "minimum": 0,
+          "title": "Planned Time Ms",
+          "type": "integer"
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality"
+        },
+        "run_time_ms": {
+          "minimum": 0,
+          "title": "Run Time Ms",
+          "type": "integer"
+        },
+        "total_count": {
+          "minimum": 0,
+          "title": "Total Count",
+          "type": "integer"
+        },
+        "unknown_data_present": {
+          "default": false,
+          "title": "Unknown Data Present",
+          "type": "boolean"
+        },
+        "window_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Window Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "machine_id",
+        "window_ms",
+        "planned_time_ms",
+        "run_time_ms",
+        "total_count",
+        "good_count",
+        "defect_count",
+        "losses"
+      ],
+      "title": "MachineMetrics",
+      "type": "object"
+    },
+    "MachineSnapshot": {
+      "additionalProperties": false,
+      "description": "Current twin view of a single machine.",
+      "properties": {
+        "clock_skew_flagged": {
+          "default": false,
+          "title": "Clock Skew Flagged",
+          "type": "boolean"
+        },
+        "clock_skew_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clock Skew Ms"
+        },
+        "current_unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Unit Id"
+        },
+        "data_quality_issues": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Data Quality Issues",
+          "type": "array"
+        },
+        "last_event_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Event Ts"
+        },
+        "last_heartbeat_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Heartbeat Ts"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "outbox_depth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outbox Depth"
+        },
+        "stale": {
+          "default": true,
+          "title": "Stale",
+          "type": "boolean"
+        },
+        "stale_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stale Reason"
+        },
+        "state": {
+          "$ref": "#/$defs/MachineState"
+        },
+        "state_since_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Since Ts"
+        }
+      },
+      "required": [
+        "machine_id",
+        "state"
+      ],
+      "title": "MachineSnapshot",
+      "type": "object"
+    },
+    "MachineState": {
+      "description": "Allowed states for a machine in the serial line.",
+      "enum": [
+        "PRODUCING",
+        "STARVED",
+        "BLOCKED",
+        "DOWN",
+        "SETUP",
+        "UNKNOWN"
+      ],
+      "title": "MachineState",
+      "type": "string"
+    },
+    "MetricsResponse": {
+      "additionalProperties": false,
+      "description": "Response model for GET /metrics.",
+      "properties": {
+        "as_of_ts": {
+          "minimum": 0,
+          "title": "As Of Ts",
+          "type": "integer"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "observed"
+        },
+        "rolling_5m": {
+          "$ref": "#/$defs/WindowMetrics"
+        },
+        "shift": {
+          "$ref": "#/$defs/WindowMetrics"
+        }
+      },
+      "required": [
+        "as_of_ts",
+        "rolling_5m",
+        "shift"
+      ],
+      "title": "MetricsResponse",
+      "type": "object"
+    },
+    "PlannedBreakConfig": {
+      "additionalProperties": false,
+      "description": "Scheduled break window excluded from planned production time.",
+      "properties": {
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "start_offset_s": {
+          "minimum": 0,
+          "title": "Start Offset S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "start_offset_s",
+        "duration_s",
+        "label"
+      ],
+      "title": "PlannedBreakConfig",
+      "type": "object"
+    },
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    },
+    "ReasonerAction": {
+      "additionalProperties": false,
+      "description": "Recommended operator action with optional what-if effect summary.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "what_if_effect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What If Effect"
+        }
+      },
+      "required": [
+        "action",
+        "priority"
+      ],
+      "title": "ReasonerAction",
+      "type": "object"
+    },
+    "ReasonerMetricRef": {
+      "additionalProperties": false,
+      "description": "Metric value cited by the reasoner and tied to a specific tool call.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "tool_call_id"
+      ],
+      "title": "ReasonerMetricRef",
+      "type": "object"
+    },
+    "ReasonerOutput": {
+      "additionalProperties": false,
+      "description": "Structured explanation produced by the LLM reasoner from tool outputs only.",
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ReasonerAction"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/ConfidenceLevel"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "headline": {
+          "title": "Headline",
+          "type": "string"
+        },
+        "insufficient_evidence": {
+          "default": false,
+          "title": "Insufficient Evidence",
+          "type": "boolean"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/ReasonerMetricRef"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "model_output"
+        },
+        "suspected_root_cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suspected Root Cause"
+        },
+        "unknowns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknowns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "headline",
+        "confidence"
+      ],
+      "title": "ReasonerOutput",
+      "type": "object"
+    },
+    "RecommendationDecisionRecord": {
+      "additionalProperties": false,
+      "description": "Persisted operator decision record (never actuates machines).",
+      "properties": {
+        "decided_at_ts": {
+          "minimum": 0,
+          "title": "Decided At Ts",
+          "type": "integer"
+        },
+        "decided_by": {
+          "title": "Decided By",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/DecisionAction"
+        },
+        "decision_id": {
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "incident_id": {
+          "title": "Incident Id",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision_id",
+        "recommendation_id",
+        "incident_id",
+        "decision",
+        "note",
+        "decided_by",
+        "decided_at_ts"
+      ],
+      "title": "RecommendationDecisionRecord",
+      "type": "object"
+    },
+    "RecommendationDecisionRequest": {
+      "additionalProperties": false,
+      "description": "Request body for POST /recommendations/{id}/decision.",
+      "properties": {
+        "decided_by": {
+          "default": "operator",
+          "title": "Decided By",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/DecisionAction"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "RecommendationDecisionRequest",
+      "type": "object"
+    },
+    "RecommendationItem": {
+      "additionalProperties": false,
+      "description": "Actionable recommendation attached to an incident.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "incident_id": {
+          "title": "Incident Id",
+          "type": "string"
+        },
+        "latest_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecommendationDecisionRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "recommendation"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        },
+        "source": {
+          "default": "deterministic",
+          "enum": [
+            "deterministic",
+            "llm"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "what_if_effect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What If Effect"
+        }
+      },
+      "required": [
+        "recommendation_id",
+        "incident_id",
+        "action",
+        "priority"
+      ],
+      "title": "RecommendationItem",
+      "type": "object"
+    },
+    "ScenarioConfig": {
+      "additionalProperties": false,
+      "description": "Scenario definition consumed by plant simulator and evaluator.",
+      "properties": {
+        "data_source": {
+          "const": "simulated",
+          "default": "simulated",
+          "title": "Data Source",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "faults": {
+          "items": {
+            "$ref": "#/$defs/FaultInjectionSpec"
+          },
+          "title": "Faults",
+          "type": "array"
+        },
+        "ground_truth": {
+          "$ref": "#/$defs/ScenarioGroundTruth"
+        },
+        "line_config_path": {
+          "default": "config/line.yaml",
+          "title": "Line Config Path",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "scenario_id": {
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "tick_ms": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Tick Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "name",
+        "description",
+        "seed",
+        "duration_s",
+        "ground_truth"
+      ],
+      "title": "ScenarioConfig",
+      "type": "object"
+    },
+    "ScenarioGroundTruth": {
+      "additionalProperties": false,
+      "description": "Ground-truth expectations used exclusively by the evaluator.",
+      "properties": {
+        "expected_anomaly_machines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Anomaly Machines",
+          "type": "array"
+        },
+        "expected_bottleneck_machine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Bottleneck Machine"
+        },
+        "expected_missing_data_machines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Missing Data Machines",
+          "type": "array"
+        },
+        "expected_root_cause_machine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Root Cause Machine"
+        },
+        "expected_root_cause_signal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Root Cause Signal"
+        },
+        "non_causal_coincident_machines": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Non Causal Coincident Machines",
+          "type": "array"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "title": "ScenarioGroundTruth",
+      "type": "object"
+    },
+    "SensorConfig": {
+      "additionalProperties": false,
+      "description": "Physical sensor definition attached to a machine.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "noise_std": {
+          "minimum": 0.0,
+          "title": "Noise Std",
+          "type": "number"
+        },
+        "nominal": {
+          "title": "Nominal",
+          "type": "number"
+        },
+        "sample_rate_hz": {
+          "exclusiveMinimum": 0.0,
+          "title": "Sample Rate Hz",
+          "type": "number"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/SensorThresholdConfig"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "sample_rate_hz",
+        "nominal",
+        "noise_std",
+        "thresholds"
+      ],
+      "title": "SensorConfig",
+      "type": "object"
+    },
+    "SensorThresholdConfig": {
+      "additionalProperties": false,
+      "description": "Rule thresholds with hysteresis, debounce, EWMA drift, and quality bounds.",
+      "properties": {
+        "debounce_samples": {
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "title": "Debounce Samples",
+          "type": "integer"
+        },
+        "ewma_alpha": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Ewma Alpha",
+          "type": "number"
+        },
+        "ewma_z_threshold": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ewma Z Threshold",
+          "type": "number"
+        },
+        "high_clear": {
+          "title": "High Clear",
+          "type": "number"
+        },
+        "high_set": {
+          "title": "High Set",
+          "type": "number"
+        },
+        "low_clear": {
+          "title": "Low Clear",
+          "type": "number"
+        },
+        "low_set": {
+          "title": "Low Set",
+          "type": "number"
+        },
+        "missing_timeout_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Missing Timeout Ms",
+          "type": "integer"
+        },
+        "out_of_range_max": {
+          "title": "Out Of Range Max",
+          "type": "number"
+        },
+        "out_of_range_min": {
+          "title": "Out Of Range Min",
+          "type": "number"
+        },
+        "stuck_window_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Stuck Window Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "high_set",
+        "high_clear",
+        "low_set",
+        "low_clear",
+        "ewma_alpha",
+        "ewma_z_threshold",
+        "stuck_window_ms",
+        "missing_timeout_ms",
+        "out_of_range_min",
+        "out_of_range_max"
+      ],
+      "title": "SensorThresholdConfig",
+      "type": "object"
+    },
+    "StateChangeEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a machine state machine transitions.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/StateChangePayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "state_change",
+          "default": "state_change",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "StateChangeEvent",
+      "type": "object"
+    },
+    "StateChangePayload": {
+      "additionalProperties": false,
+      "description": "Transition between two machine states.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/MachineState"
+        },
+        "reason_code": {
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "to": {
+          "$ref": "#/$defs/MachineState"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "reason_code"
+      ],
+      "title": "StateChangePayload",
+      "type": "object"
+    },
+    "StreamMessage": {
+      "additionalProperties": false,
+      "description": "WebSocket payload emitted over WS /stream.",
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "state",
+            "metrics",
+            "bottleneck",
+            "incident",
+            "event"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "ts",
+        "data"
+      ],
+      "title": "StreamMessage",
+      "type": "object"
+    },
+    "UnitVisitRecord": {
+      "additionalProperties": false,
+      "description": "Record of one unit passing through one machine.",
+      "properties": {
+        "in_ts": {
+          "minimum": 0,
+          "title": "In Ts",
+          "type": "integer"
+        },
+        "inferred": {
+          "default": false,
+          "title": "Inferred",
+          "type": "boolean"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "out_ts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Out Ts"
+        },
+        "unit_id": {
+          "title": "Unit Id",
+          "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InspectionVerdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "unit_id",
+        "machine_id",
+        "in_ts"
+      ],
+      "title": "UnitVisitRecord",
+      "type": "object"
+    },
+    "WhatIfChange": {
+      "additionalProperties": false,
+      "description": "Single counterfactual modification applied to a machine or buffer.",
+      "properties": {
+        "additional_downtime_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Additional Downtime Ms"
+        },
+        "buffer_capacity_override": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buffer Capacity Override"
+        },
+        "buffer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buffer Id"
+        },
+        "cycle_time_delta_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cycle Time Delta Ms"
+        },
+        "cycle_time_scale": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cycle Time Scale"
+        },
+        "machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Machine Id"
+        }
+      },
+      "title": "WhatIfChange",
+      "type": "object"
+    },
+    "WhatIfMetricSummary": {
+      "additionalProperties": false,
+      "description": "Aggregate throughput summary across N replications.",
+      "properties": {
+        "max_throughput_per_hour": {
+          "minimum": 0.0,
+          "title": "Max Throughput Per Hour",
+          "type": "number"
+        },
+        "mean_good_units": {
+          "minimum": 0.0,
+          "title": "Mean Good Units",
+          "type": "number"
+        },
+        "mean_throughput_per_hour": {
+          "minimum": 0.0,
+          "title": "Mean Throughput Per Hour",
+          "type": "number"
+        },
+        "min_throughput_per_hour": {
+          "minimum": 0.0,
+          "title": "Min Throughput Per Hour",
+          "type": "number"
+        }
+      },
+      "required": [
+        "mean_throughput_per_hour",
+        "min_throughput_per_hour",
+        "max_throughput_per_hour",
+        "mean_good_units"
+      ],
+      "title": "WhatIfMetricSummary",
+      "type": "object"
+    },
+    "WhatIfRequest": {
+      "additionalProperties": false,
+      "description": "Request parameters for a seeded counterfactual replication batch.",
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/WhatIfChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "horizon_minutes": {
+          "default": 30.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Horizon Minutes",
+          "type": "number"
+        },
+        "replications": {
+          "default": 10,
+          "exclusiveMinimum": 0,
+          "title": "Replications",
+          "type": "integer"
+        },
+        "seed": {
+          "default": 42,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "title": "WhatIfRequest",
+      "type": "object"
+    },
+    "WhatIfResult": {
+      "additionalProperties": false,
+      "description": "Baseline vs. counterfactual comparison returned by the twin simulator.",
+      "properties": {
+        "baseline": {
+          "$ref": "#/$defs/WhatIfMetricSummary"
+        },
+        "counterfactual": {
+          "$ref": "#/$defs/WhatIfMetricSummary"
+        },
+        "delta_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta Percent"
+        },
+        "delta_throughput_per_hour": {
+          "title": "Delta Throughput Per Hour",
+          "type": "number"
+        },
+        "horizon_minutes": {
+          "exclusiveMinimum": 0.0,
+          "title": "Horizon Minutes",
+          "type": "number"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "simulated_outcome"
+        },
+        "replications": {
+          "exclusiveMinimum": 0,
+          "title": "Replications",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed",
+        "horizon_minutes",
+        "replications",
+        "baseline",
+        "counterfactual",
+        "delta_throughput_per_hour"
+      ],
+      "title": "WhatIfResult",
+      "type": "object"
+    },
+    "WindowMetrics": {
+      "additionalProperties": false,
+      "description": "Line-wide metrics computed over one time window.",
+      "properties": {
+        "good_units_out": {
+          "minimum": 0,
+          "title": "Good Units Out",
+          "type": "integer"
+        },
+        "line_throughput_per_hour": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Throughput Per Hour"
+        },
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/MachineMetrics"
+          },
+          "title": "Machines",
+          "type": "array"
+        },
+        "window_end_ts": {
+          "minimum": 0,
+          "title": "Window End Ts",
+          "type": "integer"
+        },
+        "window_name": {
+          "enum": [
+            "rolling_5m",
+            "shift"
+          ],
+          "title": "Window Name",
+          "type": "string"
+        },
+        "window_start_ts": {
+          "minimum": 0,
+          "title": "Window Start Ts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window_name",
+        "window_start_ts",
+        "window_end_ts",
+        "good_units_out",
+        "machines"
+      ],
+      "title": "WindowMetrics",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "AnomalyEvent": {
+      "$ref": "#/$defs/AnomalyEvent"
+    },
+    "AskRequest": {
+      "$ref": "#/$defs/AskRequest"
+    },
+    "AskResponse": {
+      "$ref": "#/$defs/AskResponse"
+    },
+    "BottleneckResponse": {
+      "$ref": "#/$defs/BottleneckResponse"
+    },
+    "CycleCompleteEvent": {
+      "$ref": "#/$defs/CycleCompleteEvent"
+    },
+    "DataQualityEvent": {
+      "$ref": "#/$defs/DataQualityEvent"
+    },
+    "HeartbeatEvent": {
+      "$ref": "#/$defs/HeartbeatEvent"
+    },
+    "IncidentDetailResponse": {
+      "$ref": "#/$defs/IncidentDetailResponse"
+    },
+    "IncidentListResponse": {
+      "$ref": "#/$defs/IncidentListResponse"
+    },
+    "IncidentRecord": {
+      "$ref": "#/$defs/IncidentRecord"
+    },
+    "InspectionEvent": {
+      "$ref": "#/$defs/InspectionEvent"
+    },
+    "LineConfig": {
+      "$ref": "#/$defs/LineConfig"
+    },
+    "LineEvent": {
+      "$ref": "#/$defs/LineEvent"
+    },
+    "LineStateResponse": {
+      "$ref": "#/$defs/LineStateResponse"
+    },
+    "MetricsResponse": {
+      "$ref": "#/$defs/MetricsResponse"
+    },
+    "ReasonerOutput": {
+      "$ref": "#/$defs/ReasonerOutput"
+    },
+    "RecommendationDecisionRecord": {
+      "$ref": "#/$defs/RecommendationDecisionRecord"
+    },
+    "RecommendationDecisionRequest": {
+      "$ref": "#/$defs/RecommendationDecisionRequest"
+    },
+    "ScenarioConfig": {
+      "$ref": "#/$defs/ScenarioConfig"
+    },
+    "StateChangeEvent": {
+      "$ref": "#/$defs/StateChangeEvent"
+    },
+    "StreamMessage": {
+      "$ref": "#/$defs/StreamMessage"
+    },
+    "UnitVisitRecord": {
+      "$ref": "#/$defs/UnitVisitRecord"
+    },
+    "WhatIfRequest": {
+      "$ref": "#/$defs/WhatIfRequest"
+    },
+    "WhatIfResult": {
+      "$ref": "#/$defs/WhatIfResult"
+    }
+  },
+  "title": "VirtualIndusContracts",
+  "type": "object"
+}

@@ -1,0 +1,35 @@
+scenario_id: "S6"
+name: "Coincident Non-Causal Anomaly"
+description: "M1 vibration spike coincides in clock time with an M4 defect burst without sharing affected units."
+seed: 106
+duration_s: 420
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults:
+  - fault_id: "f_s6_m4_local_defect"
+    fault_type: "local_defect_burst"
+    machine_id: "M4"
+    signal: "spindle_current_a"
+    start_offset_s: 80
+    duration_s: 70
+    magnitude: 1.0
+    causal_to_defect: true
+    description: "Local M4 quality defect burst affecting units already downstream of M1."
+  - fault_id: "f_s6_m1_coincident_spike"
+    fault_type: "coincident_noise_spike"
+    machine_id: "M1"
+    signal: "vibration_mms"
+    start_offset_s: 130
+    duration_s: 120
+    magnitude: 1.0
+    causal_to_defect: false
+    description: "Benign coincident M1 vibration spike that must not be blamed for M4 defects."
+ground_truth:
+  expected_anomaly_machines: ["M1"]
+  expected_root_cause_machine: "M4"
+  expected_root_cause_signal: "spindle_current_a"
+  non_causal_coincident_machines: ["M1"]
+  expected_missing_data_machines: []
+  expected_bottleneck_machine: "M3"
+  notes: "Units exposed to M1 vibration spike test ok at M4; M1 must not be blamed."

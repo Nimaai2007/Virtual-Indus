@@ -1,0 +1,117 @@
+{
+  "$defs": {
+    "WhatIfChange": {
+      "additionalProperties": false,
+      "description": "Single counterfactual modification applied to a machine or buffer.",
+      "properties": {
+        "additional_downtime_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Additional Downtime Ms"
+        },
+        "buffer_capacity_override": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buffer Capacity Override"
+        },
+        "buffer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buffer Id"
+        },
+        "cycle_time_delta_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cycle Time Delta Ms"
+        },
+        "cycle_time_scale": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cycle Time Scale"
+        },
+        "machine_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Machine Id"
+        }
+      },
+      "title": "WhatIfChange",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Request parameters for a seeded counterfactual replication batch.",
+  "properties": {
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/WhatIfChange"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "horizon_minutes": {
+      "default": 30.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Horizon Minutes",
+      "type": "number"
+    },
+    "replications": {
+      "default": 10,
+      "exclusiveMinimum": 0,
+      "title": "Replications",
+      "type": "integer"
+    },
+    "seed": {
+      "default": 42,
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "title": "WhatIfRequest",
+  "type": "object"
+}

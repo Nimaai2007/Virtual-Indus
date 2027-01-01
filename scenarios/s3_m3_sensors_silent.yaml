@@ -1,0 +1,26 @@
+scenario_id: "S3"
+name: "M3 Sensors Go Silent"
+description: "All physical sensors on M3 stop reporting, requiring UNKNOWN state and data_quality alerts."
+seed: 103
+duration_s: 300
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults:
+  - fault_id: "f_s3_m3_silent"
+    fault_type: "sensor_silent"
+    machine_id: "M3"
+    signal: null
+    start_offset_s: 60
+    duration_s: 120
+    magnitude: 1.0
+    causal_to_defect: false
+    description: "All sensors on M3 emit missing/null readings for 120 s."
+ground_truth:
+  expected_anomaly_machines: []
+  expected_root_cause_machine: "M3"
+  expected_root_cause_signal: null
+  non_causal_coincident_machines: []
+  expected_missing_data_machines: ["M3"]
+  expected_bottleneck_machine: null
+  notes: "Missing data must yield UNKNOWN and data_quality(missing), never healthy or zero."

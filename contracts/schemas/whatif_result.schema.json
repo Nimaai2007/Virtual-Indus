@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    },
+    "WhatIfMetricSummary": {
+      "additionalProperties": false,
+      "description": "Aggregate throughput summary across N replications.",
+      "properties": {
+        "max_throughput_per_hour": {
+          "minimum": 0.0,
+          "title": "Max Throughput Per Hour",
+          "type": "number"
+        },
+        "mean_good_units": {
+          "minimum": 0.0,
+          "title": "Mean Good Units",
+          "type": "number"
+        },
+        "mean_throughput_per_hour": {
+          "minimum": 0.0,
+          "title": "Mean Throughput Per Hour",
+          "type": "number"
+        },
+        "min_throughput_per_hour": {
+          "minimum": 0.0,
+          "title": "Min Throughput Per Hour",
+          "type": "number"
+        }
+      },
+      "required": [
+        "mean_throughput_per_hour",
+        "min_throughput_per_hour",
+        "max_throughput_per_hour",
+        "mean_good_units"
+      ],
+      "title": "WhatIfMetricSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Baseline vs. counterfactual comparison returned by the twin simulator.",
+  "properties": {
+    "baseline": {
+      "$ref": "#/$defs/WhatIfMetricSummary"
+    },
+    "counterfactual": {
+      "$ref": "#/$defs/WhatIfMetricSummary"
+    },
+    "delta_percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delta Percent"
+    },
+    "delta_throughput_per_hour": {
+      "title": "Delta Throughput Per Hour",
+      "type": "number"
+    },
+    "horizon_minutes": {
+      "exclusiveMinimum": 0.0,
+      "title": "Horizon Minutes",
+      "type": "number"
+    },
+    "provenance": {
+      "$ref": "#/$defs/ProvenanceTag",
+      "default": "simulated_outcome"
+    },
+    "replications": {
+      "exclusiveMinimum": 0,
+      "title": "Replications",
+      "type": "integer"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seed",
+    "horizon_minutes",
+    "replications",
+    "baseline",
+    "counterfactual",
+    "delta_throughput_per_hour"
+  ],
+  "title": "WhatIfResult",
+  "type": "object"
+}

@@ -1,0 +1,503 @@
+{
+  "$defs": {
+    "ConfidenceLevel": {
+      "description": "Reasoner confidence levels.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "DecisionAction": {
+      "description": "Operator decision options on a recommendation (advisory only).",
+      "enum": [
+        "approve",
+        "reject",
+        "defer"
+      ],
+      "title": "DecisionAction",
+      "type": "string"
+    },
+    "ExposureComparison": {
+      "additionalProperties": false,
+      "description": "Defect-rate association between an upstream anomaly and downstream units.",
+      "properties": {
+        "anomaly_kind": {
+          "title": "Anomaly Kind",
+          "type": "string"
+        },
+        "anomaly_signal": {
+          "title": "Anomaly Signal",
+          "type": "string"
+        },
+        "association_summary": {
+          "title": "Association Summary",
+          "type": "string"
+        },
+        "exposed_defect_rate": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exposed Defect Rate"
+        },
+        "exposed_defects": {
+          "minimum": 0,
+          "title": "Exposed Defects",
+          "type": "integer"
+        },
+        "exposed_total": {
+          "minimum": 0,
+          "title": "Exposed Total",
+          "type": "integer"
+        },
+        "insufficient_evidence": {
+          "title": "Insufficient Evidence",
+          "type": "boolean"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "inference"
+        },
+        "supporting_event_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supporting Event Ids",
+          "type": "array"
+        },
+        "unexposed_defect_rate": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unexposed Defect Rate"
+        },
+        "unexposed_defects": {
+          "minimum": 0,
+          "title": "Unexposed Defects",
+          "type": "integer"
+        },
+        "unexposed_total": {
+          "minimum": 0,
+          "title": "Unexposed Total",
+          "type": "integer"
+        },
+        "upstream_machine_id": {
+          "title": "Upstream Machine Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upstream_machine_id",
+        "anomaly_kind",
+        "anomaly_signal",
+        "exposed_total",
+        "exposed_defects",
+        "unexposed_total",
+        "unexposed_defects",
+        "insufficient_evidence",
+        "association_summary"
+      ],
+      "title": "ExposureComparison",
+      "type": "object"
+    },
+    "IncidentStatus": {
+      "description": "Lifecycle status of an incident.",
+      "enum": [
+        "open",
+        "acknowledged",
+        "resolved"
+      ],
+      "title": "IncidentStatus",
+      "type": "string"
+    },
+    "IncidentTrigger": {
+      "description": "Deterministic triggers that open a line incident.",
+      "enum": [
+        "machine_down",
+        "defect_rate_exceeded",
+        "bottleneck_changed",
+        "sharp_oee_drop"
+      ],
+      "title": "IncidentTrigger",
+      "type": "string"
+    },
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    },
+    "ReasonerAction": {
+      "additionalProperties": false,
+      "description": "Recommended operator action with optional what-if effect summary.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "what_if_effect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What If Effect"
+        }
+      },
+      "required": [
+        "action",
+        "priority"
+      ],
+      "title": "ReasonerAction",
+      "type": "object"
+    },
+    "ReasonerMetricRef": {
+      "additionalProperties": false,
+      "description": "Metric value cited by the reasoner and tied to a specific tool call.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "tool_call_id"
+      ],
+      "title": "ReasonerMetricRef",
+      "type": "object"
+    },
+    "ReasonerOutput": {
+      "additionalProperties": false,
+      "description": "Structured explanation produced by the LLM reasoner from tool outputs only.",
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ReasonerAction"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/ConfidenceLevel"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "headline": {
+          "title": "Headline",
+          "type": "string"
+        },
+        "insufficient_evidence": {
+          "default": false,
+          "title": "Insufficient Evidence",
+          "type": "boolean"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/ReasonerMetricRef"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "model_output"
+        },
+        "suspected_root_cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suspected Root Cause"
+        },
+        "unknowns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknowns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "headline",
+        "confidence"
+      ],
+      "title": "ReasonerOutput",
+      "type": "object"
+    },
+    "RecommendationDecisionRecord": {
+      "additionalProperties": false,
+      "description": "Persisted operator decision record (never actuates machines).",
+      "properties": {
+        "decided_at_ts": {
+          "minimum": 0,
+          "title": "Decided At Ts",
+          "type": "integer"
+        },
+        "decided_by": {
+          "title": "Decided By",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/DecisionAction"
+        },
+        "decision_id": {
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "incident_id": {
+          "title": "Incident Id",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision_id",
+        "recommendation_id",
+        "incident_id",
+        "decision",
+        "note",
+        "decided_by",
+        "decided_at_ts"
+      ],
+      "title": "RecommendationDecisionRecord",
+      "type": "object"
+    },
+    "RecommendationItem": {
+      "additionalProperties": false,
+      "description": "Actionable recommendation attached to an incident.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "incident_id": {
+          "title": "Incident Id",
+          "type": "string"
+        },
+        "latest_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecommendationDecisionRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/ProvenanceTag",
+          "default": "recommendation"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        },
+        "source": {
+          "default": "deterministic",
+          "enum": [
+            "deterministic",
+            "llm"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "what_if_effect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What If Effect"
+        }
+      },
+      "required": [
+        "recommendation_id",
+        "incident_id",
+        "action",
+        "priority"
+      ],
+      "title": "RecommendationItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Full incident record generated deterministically and enriched asynchronously.",
+  "properties": {
+    "affected_machine_id": {
+      "title": "Affected Machine Id",
+      "type": "string"
+    },
+    "evidence_event_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Event Ids",
+      "type": "array"
+    },
+    "exposure_comparisons": {
+      "items": {
+        "$ref": "#/$defs/ExposureComparison"
+      },
+      "title": "Exposure Comparisons",
+      "type": "array"
+    },
+    "incident_id": {
+      "title": "Incident Id",
+      "type": "string"
+    },
+    "llm_explanation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReasonerOutput"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "llm_status": {
+      "default": "pending",
+      "enum": [
+        "pending",
+        "completed",
+        "fallback",
+        "offline"
+      ],
+      "title": "Llm Status",
+      "type": "string"
+    },
+    "opened_ts": {
+      "minimum": 0,
+      "title": "Opened Ts",
+      "type": "integer"
+    },
+    "recommendations": {
+      "items": {
+        "$ref": "#/$defs/RecommendationItem"
+      },
+      "title": "Recommendations",
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/IncidentStatus",
+      "default": "open"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "trigger": {
+      "$ref": "#/$defs/IncidentTrigger"
+    },
+    "updated_ts": {
+      "minimum": 0,
+      "title": "Updated Ts",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "incident_id",
+    "trigger",
+    "opened_ts",
+    "updated_ts",
+    "affected_machine_id",
+    "title",
+    "summary"
+  ],
+  "title": "IncidentRecord",
+  "type": "object"
+}

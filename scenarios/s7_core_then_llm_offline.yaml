@@ -1,0 +1,44 @@
+scenario_id: "S7"
+name: "Core Offline Then LLM Offline"
+description: "Physical plant continues operating with an M2 slowdown while core and LLM experience outages."
+seed: 107
+duration_s: 300
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults:
+  - fault_id: "f_s7_core_offline"
+    fault_type: "core_offline"
+    machine_id: null
+    signal: null
+    start_offset_s: 50
+    duration_s: 60
+    magnitude: 1.0
+    causal_to_defect: false
+    description: "Twin core unreachable for 60 s; edge agents must buffer events in outbox."
+  - fault_id: "f_s7_m2_overheat"
+    fault_type: "motor_temp_drift_and_slowdown"
+    machine_id: "M2"
+    signal: "motor_temp_c"
+    start_offset_s: 70
+    duration_s: 150
+    magnitude: 1.35
+    causal_to_defect: false
+    description: "M2 thermal slowdown begins during core outage."
+  - fault_id: "f_s7_llm_offline"
+    fault_type: "llm_offline"
+    machine_id: null
+    signal: null
+    start_offset_s: 140
+    duration_s: 160
+    magnitude: 1.0
+    causal_to_defect: false
+    description: "LLM provider offline; core continues live tracking and template summaries."
+ground_truth:
+  expected_anomaly_machines: ["M2"]
+  expected_root_cause_machine: "M2"
+  expected_root_cause_signal: "motor_temp_c"
+  non_causal_coincident_machines: []
+  expected_missing_data_machines: []
+  expected_bottleneck_machine: "M2"
+  notes: "Tests edge outbox resilience across core outage and deterministic core resilience when LLM is down."

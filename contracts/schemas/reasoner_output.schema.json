@@ -1,0 +1,165 @@
+{
+  "$defs": {
+    "ConfidenceLevel": {
+      "description": "Reasoner confidence levels.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    },
+    "ReasonerAction": {
+      "additionalProperties": false,
+      "description": "Recommended operator action with optional what-if effect summary.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "priority": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "what_if_effect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What If Effect"
+        }
+      },
+      "required": [
+        "action",
+        "priority"
+      ],
+      "title": "ReasonerAction",
+      "type": "object"
+    },
+    "ReasonerMetricRef": {
+      "additionalProperties": false,
+      "description": "Metric value cited by the reasoner and tied to a specific tool call.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "tool_call_id"
+      ],
+      "title": "ReasonerMetricRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Structured explanation produced by the LLM reasoner from tool outputs only.",
+  "properties": {
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/ReasonerAction"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "confidence": {
+      "$ref": "#/$defs/ConfidenceLevel"
+    },
+    "evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "headline": {
+      "title": "Headline",
+      "type": "string"
+    },
+    "insufficient_evidence": {
+      "default": false,
+      "title": "Insufficient Evidence",
+      "type": "boolean"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/ReasonerMetricRef"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "provenance": {
+      "$ref": "#/$defs/ProvenanceTag",
+      "default": "model_output"
+    },
+    "suspected_root_cause": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suspected Root Cause"
+    },
+    "unknowns": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unknowns",
+      "type": "array"
+    }
+  },
+  "required": [
+    "headline",
+    "confidence"
+  ],
+  "title": "ReasonerOutput",
+  "type": "object"
+}

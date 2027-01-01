@@ -1,0 +1,147 @@
+services:
+  broker:
+    image: eclipse-mosquitto:2.0.20
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+
+  core:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "core", "--host", "0.0.0.0", "--port", "8000", "--mqtt-host", "broker", "--mqtt-port", "1883", "--db-path", "/data/core_twin.sqlite3"]
+    environment:
+      LINE_CONFIG: /app/config/line.yaml
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      CORE_DB: /data/core_twin.sqlite3
+      REASONER_URL: http://reasoner:8001
+    ports:
+      - "8000:8000"
+    volumes:
+      - core_data:/data
+    depends_on:
+      - broker
+
+  edge-m1:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "edge.runner", "--machine-id", "M1", "--mqtt-host", "broker", "--mqtt-port", "1883", "--outbox-db", "/data/outbox_m1.sqlite3"]
+    environment:
+      MACHINE_ID: M1
+      LINE_CONFIG: /app/config/line.yaml
+    volumes:
+      - edge_m1_data:/data
+    depends_on:
+      - broker
+
+  edge-m2:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "edge.runner", "--machine-id", "M2", "--mqtt-host", "broker", "--mqtt-port", "1883", "--outbox-db", "/data/outbox_m2.sqlite3"]
+    environment:
+      MACHINE_ID: M2
+      LINE_CONFIG: /app/config/line.yaml
+    volumes:
+      - edge_m2_data:/data
+    depends_on:
+      - broker
+
+  edge-m3:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "edge.runner", "--machine-id", "M3", "--mqtt-host", "broker", "--mqtt-port", "1883", "--outbox-db", "/data/outbox_m3.sqlite3"]
+    environment:
+      MACHINE_ID: M3
+      LINE_CONFIG: /app/config/line.yaml
+    volumes:
+      - edge_m3_data:/data
+    depends_on:
+      - broker
+
+  edge-m4:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "edge.runner", "--machine-id", "M4", "--mqtt-host", "broker", "--mqtt-port", "1883", "--outbox-db", "/data/outbox_m4.sqlite3"]
+    environment:
+      MACHINE_ID: M4
+      LINE_CONFIG: /app/config/line.yaml
+    volumes:
+      - edge_m4_data:/data
+    depends_on:
+      - broker
+
+  edge-m5:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "edge.runner", "--machine-id", "M5", "--mqtt-host", "broker", "--mqtt-port", "1883", "--outbox-db", "/data/outbox_m5.sqlite3"]
+    environment:
+      MACHINE_ID: M5
+      LINE_CONFIG: /app/config/line.yaml
+    volumes:
+      - edge_m5_data:/data
+    depends_on:
+      - broker
+
+  plant:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "plant.service", "--scenario", "/app/scenarios/s4_m5_jam_blocking.yaml", "--mqtt-host", "broker", "--mqtt-port", "1883", "--speed", "2.0", "--loop"]
+    environment:
+      LINE_CONFIG: /app/config/line.yaml
+      SCENARIO_PATH: /app/scenarios/s4_m5_jam_blocking.yaml
+      SIM_SPEED: "2.0"
+      SIM_LOOP: "true"
+    depends_on:
+      - broker
+      - edge-m1
+      - edge-m2
+      - edge-m3
+      - edge-m4
+      - edge-m5
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - core
+
+  reasoner:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "reasoner", "--core-url", "http://core:8000", "--audit-db", "/data/reasoner_audit.sqlite3", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      CORE_URL: http://core:8000
+      REASONER_DB: /data/reasoner_audit.sqlite3
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+    ports:
+      - "8001:8001"
+    volumes:
+      - reasoner_data:/data
+    depends_on:
+      - core
+
+volumes:
+  mosquitto_data:
+  core_data:
+  reasoner_data:
+  edge_m1_data:
+  edge_m2_data:
+  edge_m3_data:
+  edge_m4_data:
+  edge_m5_data:

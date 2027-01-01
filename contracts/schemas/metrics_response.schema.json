@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "LossBreakdown": {
+      "additionalProperties": false,
+      "description": "Milliseconds spent in each mutually exclusive machine state over a window.",
+      "properties": {
+        "blocked_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Blocked Ms",
+          "type": "integer"
+        },
+        "down_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Down Ms",
+          "type": "integer"
+        },
+        "planned_break_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Planned Break Ms",
+          "type": "integer"
+        },
+        "producing_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Producing Ms",
+          "type": "integer"
+        },
+        "setup_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Setup Ms",
+          "type": "integer"
+        },
+        "starved_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Starved Ms",
+          "type": "integer"
+        },
+        "unknown_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Unknown Ms",
+          "type": "integer"
+        }
+      },
+      "title": "LossBreakdown",
+      "type": "object"
+    },
+    "MachineMetrics": {
+      "additionalProperties": false,
+      "description": "Per-machine OEE and loss breakdown over a time window.",
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Availability"
+        },
+        "defect_count": {
+          "minimum": 0,
+          "title": "Defect Count",
+          "type": "integer"
+        },
+        "good_count": {
+          "minimum": 0,
+          "title": "Good Count",
+          "type": "integer"
+        },
+        "losses": {
+          "$ref": "#/$defs/LossBreakdown"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "oee": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oee"
+        },
+        "performance": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Performance"
+        },
+        "planned_time_ms": {
+          "minimum": 0,
+          "title": "Planned Time Ms",
+          "type": "integer"
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality"
+        },
+        "run_time_ms": {
+          "minimum": 0,
+          "title": "Run Time Ms",
+          "type": "integer"
+        },
+        "total_count": {
+          "minimum": 0,
+          "title": "Total Count",
+          "type": "integer"
+        },
+        "unknown_data_present": {
+          "default": false,
+          "title": "Unknown Data Present",
+          "type": "boolean"
+        },
+        "window_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Window Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "machine_id",
+        "window_ms",
+        "planned_time_ms",
+        "run_time_ms",
+        "total_count",
+        "good_count",
+        "defect_count",
+        "losses"
+      ],
+      "title": "MachineMetrics",
+      "type": "object"
+    },
+    "ProvenanceTag": {
+      "description": "Epistemic provenance labels distinguishing observations from inferences.",
+      "enum": [
+        "observed",
+        "model_output",
+        "assumption",
+        "inference",
+        "recommendation",
+        "simulated_outcome"
+      ],
+      "title": "ProvenanceTag",
+      "type": "string"
+    },
+    "WindowMetrics": {
+      "additionalProperties": false,
+      "description": "Line-wide metrics computed over one time window.",
+      "properties": {
+        "good_units_out": {
+          "minimum": 0,
+          "title": "Good Units Out",
+          "type": "integer"
+        },
+        "line_throughput_per_hour": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Throughput Per Hour"
+        },
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/MachineMetrics"
+          },
+          "title": "Machines",
+          "type": "array"
+        },
+        "window_end_ts": {
+          "minimum": 0,
+          "title": "Window End Ts",
+          "type": "integer"
+        },
+        "window_name": {
+          "enum": [
+            "rolling_5m",
+            "shift"
+          ],
+          "title": "Window Name",
+          "type": "string"
+        },
+        "window_start_ts": {
+          "minimum": 0,
+          "title": "Window Start Ts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window_name",
+        "window_start_ts",
+        "window_end_ts",
+        "good_units_out",
+        "machines"
+      ],
+      "title": "WindowMetrics",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Response model for GET /metrics.",
+  "properties": {
+    "as_of_ts": {
+      "minimum": 0,
+      "title": "As Of Ts",
+      "type": "integer"
+    },
+    "provenance": {
+      "$ref": "#/$defs/ProvenanceTag",
+      "default": "observed"
+    },
+    "rolling_5m": {
+      "$ref": "#/$defs/WindowMetrics"
+    },
+    "shift": {
+      "$ref": "#/$defs/WindowMetrics"
+    }
+  },
+  "required": [
+    "as_of_ts",
+    "rolling_5m",
+    "shift"
+  ],
+  "title": "MetricsResponse",
+  "type": "object"
+}

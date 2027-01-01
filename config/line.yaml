@@ -1,0 +1,465 @@
+# ==============================================================================
+# Virtual-Indus v2 Serial Line Configuration
+# NOTE: All numeric parameters below are PLACEHOLDERS for simulated operation.
+# Replace with calibrated plant values when connecting real equipment.
+# ==============================================================================
+
+schema_version: "2.0.0"
+line_id: "1"
+is_placeholder: true  # PLACEHOLDER values
+shift_duration_s: 28800  # PLACEHOLDER: 8-hour shift
+
+edge:
+  heartbeat_interval_ms: 1000
+  window_ms: 5000
+  detector_version: "edge-v2.0.0"
+  schema_version: "2.0.0"
+  iforest_contamination: 0.05  # PLACEHOLDER
+
+core:
+  lateness_window_ms: 2000
+  heartbeat_timeout_ms: 3000  # 3 missed 1 s heartbeats -> UNKNOWN
+  clock_skew_threshold_ms: 500
+  rolling_window_ms: 300000   # 5-minute rolling window
+  bottleneck_persistence_ms: 30000  # 30-second persistence before changing bottleneck
+  snapshot_interval_events: 200
+
+incidents:
+  defect_rate_limit: 0.05  # PLACEHOLDER: 5% defect rate triggers incident
+  oee_drop_threshold: 0.15  # PLACEHOLDER: 15 percentage-point drop
+  min_exposure_samples: 20
+  incident_lookback_ms: 300000
+
+planned_breaks:
+  - id: "break_midshift"
+    start_offset_s: 14400  # PLACEHOLDER: 4h into shift
+    duration_s: 900        # PLACEHOLDER: 15 min
+    label: "Mid-shift break (placeholder)"
+
+buffers:
+  - id: "B1"
+    upstream_machine_id: "M1"
+    downstream_machine_id: "M2"
+    capacity: 6            # PLACEHOLDER
+    initial_level: 2       # PLACEHOLDER
+    transfer_time_ms: 300  # PLACEHOLDER
+  - id: "B2"
+    upstream_machine_id: "M2"
+    downstream_machine_id: "M3"
+    capacity: 6            # PLACEHOLDER
+    initial_level: 2       # PLACEHOLDER
+    transfer_time_ms: 300  # PLACEHOLDER
+  - id: "B3"
+    upstream_machine_id: "M3"
+    downstream_machine_id: "M4"
+    capacity: 6            # PLACEHOLDER
+    initial_level: 2       # PLACEHOLDER
+    transfer_time_ms: 300  # PLACEHOLDER
+  - id: "B4"
+    upstream_machine_id: "M4"
+    downstream_machine_id: "M5"
+    capacity: 6            # PLACEHOLDER
+    initial_level: 2       # PLACEHOLDER
+    transfer_time_ms: 300  # PLACEHOLDER
+
+machines:
+  - id: "M1"
+    name: "Station 1 - Blank Feeder (Placeholder)"
+    stage_index: 0
+    ideal_cycle_ms: 3800.0      # PLACEHOLDER
+    nominal_cycle_ms: 4000.0    # PLACEHOLDER
+    cycle_jitter_ms: 150.0      # PLACEHOLDER
+    transfer_out_ms: 250        # PLACEHOLDER
+    cycle_delay_ratio: 1.15     # PLACEHOLDER
+    inspection_enabled: false
+    emit_unit_id: true
+    sensors:
+      - name: "motor_temp_c"
+        unit: "degC"
+        sample_rate_hz: 10.0
+        nominal: 55.0           # PLACEHOLDER
+        noise_std: 0.6          # PLACEHOLDER
+        thresholds:
+          high_set: 75.0
+          high_clear: 71.0
+          low_set: 20.0
+          low_clear: 24.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 140.0
+      - name: "pressure_bar"
+        unit: "bar"
+        sample_rate_hz: 10.0
+        nominal: 6.2            # PLACEHOLDER
+        noise_std: 0.08         # PLACEHOLDER
+        thresholds:
+          high_set: 7.5
+          high_clear: 7.2
+          low_set: 4.8
+          low_clear: 5.1
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 12.0
+      - name: "vibration_mms"
+        unit: "mm/s"
+        sample_rate_hz: 10.0
+        nominal: 1.8            # PLACEHOLDER
+        noise_std: 0.15         # PLACEHOLDER
+        thresholds:
+          high_set: 4.5
+          high_clear: 3.8
+          low_set: 0.1
+          low_clear: 0.3
+          debounce_samples: 3
+          ewma_alpha: 0.2
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 25.0
+      - name: "spindle_current_a"
+        unit: "A"
+        sample_rate_hz: 10.0
+        nominal: 12.0           # PLACEHOLDER
+        noise_std: 0.35         # PLACEHOLDER
+        thresholds:
+          high_set: 18.0
+          high_clear: 16.5
+          low_set: 2.0
+          low_clear: 3.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 40.0
+
+  - id: "M2"
+    name: "Station 2 - Primary Forming (Placeholder)"
+    stage_index: 1
+    ideal_cycle_ms: 3800.0      # PLACEHOLDER
+    nominal_cycle_ms: 4000.0    # PLACEHOLDER
+    cycle_jitter_ms: 150.0      # PLACEHOLDER
+    transfer_out_ms: 250        # PLACEHOLDER
+    cycle_delay_ratio: 1.15     # PLACEHOLDER
+    inspection_enabled: false
+    emit_unit_id: true
+    sensors:
+      - name: "motor_temp_c"
+        unit: "degC"
+        sample_rate_hz: 10.0
+        nominal: 56.0           # PLACEHOLDER
+        noise_std: 0.6          # PLACEHOLDER
+        thresholds:
+          high_set: 75.0
+          high_clear: 71.0
+          low_set: 20.0
+          low_clear: 24.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 140.0
+      - name: "pressure_bar"
+        unit: "bar"
+        sample_rate_hz: 10.0
+        nominal: 6.2            # PLACEHOLDER
+        noise_std: 0.08         # PLACEHOLDER
+        thresholds:
+          high_set: 7.5
+          high_clear: 7.2
+          low_set: 4.8
+          low_clear: 5.1
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 12.0
+      - name: "vibration_mms"
+        unit: "mm/s"
+        sample_rate_hz: 10.0
+        nominal: 1.9            # PLACEHOLDER
+        noise_std: 0.15         # PLACEHOLDER
+        thresholds:
+          high_set: 4.5
+          high_clear: 3.8
+          low_set: 0.1
+          low_clear: 0.3
+          debounce_samples: 3
+          ewma_alpha: 0.2
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 25.0
+      - name: "spindle_current_a"
+        unit: "A"
+        sample_rate_hz: 10.0
+        nominal: 12.5           # PLACEHOLDER
+        noise_std: 0.35         # PLACEHOLDER
+        thresholds:
+          high_set: 18.0
+          high_clear: 16.5
+          low_set: 2.0
+          low_clear: 3.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 40.0
+
+  - id: "M3"
+    name: "Station 3 - Machining Core (Placeholder)"
+    stage_index: 2
+    ideal_cycle_ms: 4000.0      # PLACEHOLDER
+    nominal_cycle_ms: 4200.0    # PLACEHOLDER: slightly slower baseline bottleneck
+    cycle_jitter_ms: 160.0      # PLACEHOLDER
+    transfer_out_ms: 250        # PLACEHOLDER
+    cycle_delay_ratio: 1.15     # PLACEHOLDER
+    inspection_enabled: false
+    emit_unit_id: true
+    sensors:
+      - name: "motor_temp_c"
+        unit: "degC"
+        sample_rate_hz: 10.0
+        nominal: 57.0           # PLACEHOLDER
+        noise_std: 0.6          # PLACEHOLDER
+        thresholds:
+          high_set: 75.0
+          high_clear: 71.0
+          low_set: 20.0
+          low_clear: 24.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 140.0
+      - name: "pressure_bar"
+        unit: "bar"
+        sample_rate_hz: 10.0
+        nominal: 6.1            # PLACEHOLDER
+        noise_std: 0.08         # PLACEHOLDER
+        thresholds:
+          high_set: 7.5
+          high_clear: 7.2
+          low_set: 4.8
+          low_clear: 5.1
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 12.0
+      - name: "vibration_mms"
+        unit: "mm/s"
+        sample_rate_hz: 10.0
+        nominal: 2.0            # PLACEHOLDER
+        noise_std: 0.16         # PLACEHOLDER
+        thresholds:
+          high_set: 4.5
+          high_clear: 3.8
+          low_set: 0.1
+          low_clear: 0.3
+          debounce_samples: 3
+          ewma_alpha: 0.2
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 25.0
+      - name: "spindle_current_a"
+        unit: "A"
+        sample_rate_hz: 10.0
+        nominal: 13.0           # PLACEHOLDER
+        noise_std: 0.35         # PLACEHOLDER
+        thresholds:
+          high_set: 18.0
+          high_clear: 16.5
+          low_set: 2.0
+          low_clear: 3.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 40.0
+
+  - id: "M4"
+    name: "Station 4 - Secondary Processing & Inline Gauge (Placeholder)"
+    stage_index: 3
+    ideal_cycle_ms: 3800.0      # PLACEHOLDER
+    nominal_cycle_ms: 4000.0    # PLACEHOLDER
+    cycle_jitter_ms: 150.0      # PLACEHOLDER
+    transfer_out_ms: 250        # PLACEHOLDER
+    cycle_delay_ratio: 1.15     # PLACEHOLDER
+    inspection_enabled: true    # Sensor-based inline quality check (no camera/CV)
+    inspection_signal: "spindle_current_a"
+    emit_unit_id: true
+    sensors:
+      - name: "motor_temp_c"
+        unit: "degC"
+        sample_rate_hz: 10.0
+        nominal: 55.0           # PLACEHOLDER
+        noise_std: 0.6          # PLACEHOLDER
+        thresholds:
+          high_set: 75.0
+          high_clear: 71.0
+          low_set: 20.0
+          low_clear: 24.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 140.0
+      - name: "pressure_bar"
+        unit: "bar"
+        sample_rate_hz: 10.0
+        nominal: 6.2            # PLACEHOLDER
+        noise_std: 0.08         # PLACEHOLDER
+        thresholds:
+          high_set: 7.5
+          high_clear: 7.2
+          low_set: 4.8
+          low_clear: 5.1
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 12.0
+      - name: "vibration_mms"
+        unit: "mm/s"
+        sample_rate_hz: 10.0
+        nominal: 1.8            # PLACEHOLDER
+        noise_std: 0.15         # PLACEHOLDER
+        thresholds:
+          high_set: 4.5
+          high_clear: 3.8
+          low_set: 0.1
+          low_clear: 0.3
+          debounce_samples: 3
+          ewma_alpha: 0.2
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 25.0
+      - name: "spindle_current_a"
+        unit: "A"
+        sample_rate_hz: 10.0
+        nominal: 12.0           # PLACEHOLDER
+        noise_std: 0.35         # PLACEHOLDER
+        thresholds:
+          high_set: 18.0
+          high_clear: 16.5
+          low_set: 2.0
+          low_clear: 3.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 40.0
+
+  - id: "M5"
+    name: "Station 5 - Finishing & Exit (Placeholder)"
+    stage_index: 4
+    ideal_cycle_ms: 3800.0      # PLACEHOLDER
+    nominal_cycle_ms: 4000.0    # PLACEHOLDER
+    cycle_jitter_ms: 150.0      # PLACEHOLDER
+    transfer_out_ms: 250        # PLACEHOLDER
+    cycle_delay_ratio: 1.15     # PLACEHOLDER
+    inspection_enabled: false
+    emit_unit_id: true
+    sensors:
+      - name: "motor_temp_c"
+        unit: "degC"
+        sample_rate_hz: 10.0
+        nominal: 54.5           # PLACEHOLDER
+        noise_std: 0.6          # PLACEHOLDER
+        thresholds:
+          high_set: 75.0
+          high_clear: 71.0
+          low_set: 20.0
+          low_clear: 24.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 140.0
+      - name: "pressure_bar"
+        unit: "bar"
+        sample_rate_hz: 10.0
+        nominal: 6.2            # PLACEHOLDER
+        noise_std: 0.08         # PLACEHOLDER
+        thresholds:
+          high_set: 7.5
+          high_clear: 7.2
+          low_set: 4.8
+          low_clear: 5.1
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 12.0
+      - name: "vibration_mms"
+        unit: "mm/s"
+        sample_rate_hz: 10.0
+        nominal: 1.75           # PLACEHOLDER
+        noise_std: 0.15         # PLACEHOLDER
+        thresholds:
+          high_set: 4.5
+          high_clear: 3.8
+          low_set: 0.1
+          low_clear: 0.3
+          debounce_samples: 3
+          ewma_alpha: 0.2
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 25.0
+      - name: "spindle_current_a"
+        unit: "A"
+        sample_rate_hz: 10.0
+        nominal: 11.8           # PLACEHOLDER
+        noise_std: 0.35         # PLACEHOLDER
+        thresholds:
+          high_set: 18.0
+          high_clear: 16.5
+          low_set: 2.0
+          low_clear: 3.0
+          debounce_samples: 3
+          ewma_alpha: 0.15
+          ewma_z_threshold: 3.5
+          stuck_window_ms: 5000
+          missing_timeout_ms: 2500
+          out_of_range_min: 0.0
+          out_of_range_max: 40.0

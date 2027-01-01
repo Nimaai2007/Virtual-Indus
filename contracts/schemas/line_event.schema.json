@@ -1,0 +1,693 @@
+{
+  "$defs": {
+    "AnomalyEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a threshold, EWMA drift, or ML anomaly fires.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AnomalyPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "anomaly",
+          "default": "anomaly",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "AnomalyEvent",
+      "type": "object"
+    },
+    "AnomalyPayload": {
+      "additionalProperties": false,
+      "description": "Statistical or rule-based sensor/cycle anomaly observation.",
+      "properties": {
+        "baseline": {
+          "title": "Baseline",
+          "type": "number"
+        },
+        "co_occurring": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Co Occurring",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "signal": {
+          "title": "Signal",
+          "type": "string"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "window_ms": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window Ms"
+        }
+      },
+      "required": [
+        "kind",
+        "signal",
+        "value",
+        "baseline"
+      ],
+      "title": "AnomalyPayload",
+      "type": "object"
+    },
+    "CycleCompleteEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a unit finishes processing on a machine.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/CycleCompletePayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "cycle_complete",
+          "default": "cycle_complete",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "CycleCompleteEvent",
+      "type": "object"
+    },
+    "CycleCompletePayload": {
+      "additionalProperties": false,
+      "description": "Completion of one unit at a machine.",
+      "properties": {
+        "cycle_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Cycle Ms",
+          "type": "number"
+        },
+        "ended_ts": {
+          "minimum": 0,
+          "title": "Ended Ts",
+          "type": "integer"
+        },
+        "ideal_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ideal Ms",
+          "type": "number"
+        },
+        "started_ts": {
+          "minimum": 0,
+          "title": "Started Ts",
+          "type": "integer"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        }
+      },
+      "required": [
+        "started_ts",
+        "ended_ts",
+        "cycle_ms",
+        "ideal_ms"
+      ],
+      "title": "CycleCompletePayload",
+      "type": "object"
+    },
+    "DataQualityEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a machine sensor signal is missing, stuck, or out of range.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/DataQualityPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "data_quality",
+          "default": "data_quality",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "DataQualityEvent",
+      "type": "object"
+    },
+    "DataQualityPayload": {
+      "additionalProperties": false,
+      "description": "Sensor data quality degradation observation.",
+      "properties": {
+        "problem": {
+          "$ref": "#/$defs/DataQualityProblem"
+        },
+        "signal": {
+          "title": "Signal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal",
+        "problem"
+      ],
+      "title": "DataQualityPayload",
+      "type": "object"
+    },
+    "DataQualityProblem": {
+      "description": "Edge sensor health issues.",
+      "enum": [
+        "missing",
+        "stuck",
+        "out_of_range"
+      ],
+      "title": "DataQualityProblem",
+      "type": "string"
+    },
+    "DataSource": {
+      "description": "Origin of telemetry events.",
+      "enum": [
+        "simulated",
+        "real"
+      ],
+      "title": "DataSource",
+      "type": "string"
+    },
+    "HeartbeatEvent": {
+      "additionalProperties": false,
+      "description": "Periodic 1 s health heartbeat emitted by each edge agent.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/HeartbeatPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "heartbeat",
+          "default": "heartbeat",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "HeartbeatEvent",
+      "type": "object"
+    },
+    "HeartbeatPayload": {
+      "additionalProperties": false,
+      "description": "Periodic 1 Hz liveness event emitted by an edge agent.",
+      "properties": {
+        "outbox_depth": {
+          "minimum": 0,
+          "title": "Outbox Depth",
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/MachineState"
+        }
+      },
+      "required": [
+        "state",
+        "outbox_depth"
+      ],
+      "title": "HeartbeatPayload",
+      "type": "object"
+    },
+    "InspectionEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted for a quality verdict on a produced unit.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/InspectionPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "inspection",
+          "default": "inspection",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "InspectionEvent",
+      "type": "object"
+    },
+    "InspectionPayload": {
+      "additionalProperties": false,
+      "description": "Quality check observation for a unit (sensor-based; image_ref optional).",
+      "properties": {
+        "image_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Ref"
+        },
+        "score": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "verdict": {
+          "$ref": "#/$defs/InspectionVerdict"
+        }
+      },
+      "required": [
+        "verdict",
+        "score"
+      ],
+      "title": "InspectionPayload",
+      "type": "object"
+    },
+    "InspectionVerdict": {
+      "description": "Part quality verdict from an inspection station.",
+      "enum": [
+        "ok",
+        "defect"
+      ],
+      "title": "InspectionVerdict",
+      "type": "string"
+    },
+    "MachineState": {
+      "description": "Allowed states for a machine in the serial line.",
+      "enum": [
+        "PRODUCING",
+        "STARVED",
+        "BLOCKED",
+        "DOWN",
+        "SETUP",
+        "UNKNOWN"
+      ],
+      "title": "MachineState",
+      "type": "string"
+    },
+    "StateChangeEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when a machine state machine transitions.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/StateChangePayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "state_change",
+          "default": "state_change",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "StateChangeEvent",
+      "type": "object"
+    },
+    "StateChangePayload": {
+      "additionalProperties": false,
+      "description": "Transition between two machine states.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/MachineState"
+        },
+        "reason_code": {
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "to": {
+          "$ref": "#/$defs/MachineState"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "reason_code"
+      ],
+      "title": "StateChangePayload",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "anomaly": "#/$defs/AnomalyEvent",
+      "cycle_complete": "#/$defs/CycleCompleteEvent",
+      "data_quality": "#/$defs/DataQualityEvent",
+      "heartbeat": "#/$defs/HeartbeatEvent",
+      "inspection": "#/$defs/InspectionEvent",
+      "state_change": "#/$defs/StateChangeEvent"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/StateChangeEvent"
+    },
+    {
+      "$ref": "#/$defs/CycleCompleteEvent"
+    },
+    {
+      "$ref": "#/$defs/AnomalyEvent"
+    },
+    {
+      "$ref": "#/$defs/InspectionEvent"
+    },
+    {
+      "$ref": "#/$defs/HeartbeatEvent"
+    },
+    {
+      "$ref": "#/$defs/DataQualityEvent"
+    }
+  ]
+}

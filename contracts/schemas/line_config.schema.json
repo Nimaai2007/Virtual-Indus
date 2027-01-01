@@ -1,0 +1,456 @@
+{
+  "$defs": {
+    "BufferConfig": {
+      "additionalProperties": false,
+      "description": "Finite buffer connecting two consecutive machines.",
+      "properties": {
+        "capacity": {
+          "exclusiveMinimum": 0,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "downstream_machine_id": {
+          "title": "Downstream Machine Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "initial_level": {
+          "minimum": 0,
+          "title": "Initial Level",
+          "type": "integer"
+        },
+        "transfer_time_ms": {
+          "minimum": 0,
+          "title": "Transfer Time Ms",
+          "type": "integer"
+        },
+        "upstream_machine_id": {
+          "title": "Upstream Machine Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "upstream_machine_id",
+        "downstream_machine_id",
+        "capacity",
+        "initial_level",
+        "transfer_time_ms"
+      ],
+      "title": "BufferConfig",
+      "type": "object"
+    },
+    "CoreSettings": {
+      "additionalProperties": false,
+      "description": "Twin core ordering, staleness, and bottleneck timing thresholds.",
+      "properties": {
+        "bottleneck_persistence_ms": {
+          "default": 30000,
+          "exclusiveMinimum": 0,
+          "title": "Bottleneck Persistence Ms",
+          "type": "integer"
+        },
+        "clock_skew_threshold_ms": {
+          "default": 500,
+          "exclusiveMinimum": 0,
+          "title": "Clock Skew Threshold Ms",
+          "type": "integer"
+        },
+        "heartbeat_timeout_ms": {
+          "default": 3000,
+          "exclusiveMinimum": 0,
+          "title": "Heartbeat Timeout Ms",
+          "type": "integer"
+        },
+        "lateness_window_ms": {
+          "default": 2000,
+          "exclusiveMinimum": 0,
+          "title": "Lateness Window Ms",
+          "type": "integer"
+        },
+        "rolling_window_ms": {
+          "default": 300000,
+          "exclusiveMinimum": 0,
+          "title": "Rolling Window Ms",
+          "type": "integer"
+        },
+        "snapshot_interval_events": {
+          "default": 200,
+          "exclusiveMinimum": 0,
+          "title": "Snapshot Interval Events",
+          "type": "integer"
+        }
+      },
+      "title": "CoreSettings",
+      "type": "object"
+    },
+    "EdgeSettings": {
+      "additionalProperties": false,
+      "description": "Edge agent runtime and anomaly detector parameters.",
+      "properties": {
+        "detector_version": {
+          "default": "edge-v2.0.0",
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "heartbeat_interval_ms": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Heartbeat Interval Ms",
+          "type": "integer"
+        },
+        "iforest_contamination": {
+          "default": 0.05,
+          "exclusiveMaximum": 0.5,
+          "exclusiveMinimum": 0.0,
+          "title": "Iforest Contamination",
+          "type": "number"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "window_ms": {
+          "default": 5000,
+          "exclusiveMinimum": 0,
+          "title": "Window Ms",
+          "type": "integer"
+        }
+      },
+      "title": "EdgeSettings",
+      "type": "object"
+    },
+    "IncidentSettings": {
+      "additionalProperties": false,
+      "description": "Deterministic incident builder thresholds.",
+      "properties": {
+        "defect_rate_limit": {
+          "default": 0.05,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Defect Rate Limit",
+          "type": "number"
+        },
+        "incident_lookback_ms": {
+          "default": 300000,
+          "exclusiveMinimum": 0,
+          "title": "Incident Lookback Ms",
+          "type": "integer"
+        },
+        "min_exposure_samples": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Min Exposure Samples",
+          "type": "integer"
+        },
+        "oee_drop_threshold": {
+          "default": 0.15,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Oee Drop Threshold",
+          "type": "number"
+        }
+      },
+      "title": "IncidentSettings",
+      "type": "object"
+    },
+    "MachineConfig": {
+      "additionalProperties": false,
+      "description": "Machine configuration in the serial production line.",
+      "properties": {
+        "cycle_delay_ratio": {
+          "exclusiveMinimum": 1.0,
+          "title": "Cycle Delay Ratio",
+          "type": "number"
+        },
+        "cycle_jitter_ms": {
+          "minimum": 0.0,
+          "title": "Cycle Jitter Ms",
+          "type": "number"
+        },
+        "emit_unit_id": {
+          "default": true,
+          "title": "Emit Unit Id",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "ideal_cycle_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ideal Cycle Ms",
+          "type": "number"
+        },
+        "inspection_enabled": {
+          "default": false,
+          "title": "Inspection Enabled",
+          "type": "boolean"
+        },
+        "inspection_signal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inspection Signal"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nominal_cycle_ms": {
+          "exclusiveMinimum": 0.0,
+          "title": "Nominal Cycle Ms",
+          "type": "number"
+        },
+        "sensors": {
+          "items": {
+            "$ref": "#/$defs/SensorConfig"
+          },
+          "minItems": 1,
+          "title": "Sensors",
+          "type": "array"
+        },
+        "stage_index": {
+          "minimum": 0,
+          "title": "Stage Index",
+          "type": "integer"
+        },
+        "transfer_out_ms": {
+          "minimum": 0,
+          "title": "Transfer Out Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "stage_index",
+        "ideal_cycle_ms",
+        "nominal_cycle_ms",
+        "cycle_jitter_ms",
+        "transfer_out_ms",
+        "cycle_delay_ratio",
+        "sensors"
+      ],
+      "title": "MachineConfig",
+      "type": "object"
+    },
+    "PlannedBreakConfig": {
+      "additionalProperties": false,
+      "description": "Scheduled break window excluded from planned production time.",
+      "properties": {
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "start_offset_s": {
+          "minimum": 0,
+          "title": "Start Offset S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "start_offset_s",
+        "duration_s",
+        "label"
+      ],
+      "title": "PlannedBreakConfig",
+      "type": "object"
+    },
+    "SensorConfig": {
+      "additionalProperties": false,
+      "description": "Physical sensor definition attached to a machine.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "noise_std": {
+          "minimum": 0.0,
+          "title": "Noise Std",
+          "type": "number"
+        },
+        "nominal": {
+          "title": "Nominal",
+          "type": "number"
+        },
+        "sample_rate_hz": {
+          "exclusiveMinimum": 0.0,
+          "title": "Sample Rate Hz",
+          "type": "number"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/SensorThresholdConfig"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "sample_rate_hz",
+        "nominal",
+        "noise_std",
+        "thresholds"
+      ],
+      "title": "SensorConfig",
+      "type": "object"
+    },
+    "SensorThresholdConfig": {
+      "additionalProperties": false,
+      "description": "Rule thresholds with hysteresis, debounce, EWMA drift, and quality bounds.",
+      "properties": {
+        "debounce_samples": {
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "title": "Debounce Samples",
+          "type": "integer"
+        },
+        "ewma_alpha": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Ewma Alpha",
+          "type": "number"
+        },
+        "ewma_z_threshold": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ewma Z Threshold",
+          "type": "number"
+        },
+        "high_clear": {
+          "title": "High Clear",
+          "type": "number"
+        },
+        "high_set": {
+          "title": "High Set",
+          "type": "number"
+        },
+        "low_clear": {
+          "title": "Low Clear",
+          "type": "number"
+        },
+        "low_set": {
+          "title": "Low Set",
+          "type": "number"
+        },
+        "missing_timeout_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Missing Timeout Ms",
+          "type": "integer"
+        },
+        "out_of_range_max": {
+          "title": "Out Of Range Max",
+          "type": "number"
+        },
+        "out_of_range_min": {
+          "title": "Out Of Range Min",
+          "type": "number"
+        },
+        "stuck_window_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Stuck Window Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "high_set",
+        "high_clear",
+        "low_set",
+        "low_clear",
+        "ewma_alpha",
+        "ewma_z_threshold",
+        "stuck_window_ms",
+        "missing_timeout_ms",
+        "out_of_range_min",
+        "out_of_range_max"
+      ],
+      "title": "SensorThresholdConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Complete serial line topology and runtime configuration.",
+  "properties": {
+    "buffers": {
+      "items": {
+        "$ref": "#/$defs/BufferConfig"
+      },
+      "minItems": 1,
+      "title": "Buffers",
+      "type": "array"
+    },
+    "core": {
+      "$ref": "#/$defs/CoreSettings"
+    },
+    "edge": {
+      "$ref": "#/$defs/EdgeSettings"
+    },
+    "incidents": {
+      "$ref": "#/$defs/IncidentSettings"
+    },
+    "is_placeholder": {
+      "default": true,
+      "title": "Is Placeholder",
+      "type": "boolean"
+    },
+    "line_id": {
+      "default": "1",
+      "title": "Line Id",
+      "type": "string"
+    },
+    "machines": {
+      "items": {
+        "$ref": "#/$defs/MachineConfig"
+      },
+      "minItems": 2,
+      "title": "Machines",
+      "type": "array"
+    },
+    "planned_breaks": {
+      "items": {
+        "$ref": "#/$defs/PlannedBreakConfig"
+      },
+      "title": "Planned Breaks",
+      "type": "array"
+    },
+    "schema_version": {
+      "default": "2.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "shift_duration_s": {
+      "default": 28800,
+      "exclusiveMinimum": 0,
+      "title": "Shift Duration S",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "machines",
+    "buffers"
+  ],
+  "title": "LineConfig",
+  "type": "object"
+}

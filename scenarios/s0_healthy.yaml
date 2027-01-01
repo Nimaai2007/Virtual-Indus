@@ -1,0 +1,17 @@
+scenario_id: "S0"
+name: "Healthy Baseline Run"
+description: "Nominal operation with no injected faults; measures edge false-alarm rate."
+seed: 100
+duration_s: 300
+tick_ms: 100
+line_config_path: "config/line.yaml"
+data_source: "simulated"
+faults: []
+ground_truth:
+  expected_anomaly_machines: []
+  expected_root_cause_machine: null
+  expected_root_cause_signal: null
+  non_causal_coincident_machines: []
+  expected_missing_data_machines: []
+  expected_bottleneck_machine: "M3"
+  notes: "M3 has nominal cycle 4200 ms vs 4000 ms elsewhere, making M3 the baseline bottleneck."
