@@ -37,11 +37,22 @@ EXAMPLE_EVENTS: dict[str, dict[str, Any]] = {
         "data_source": "simulated",
         "detector_version": "edge-v2.0.0",
     },
-    "anomaly": {
+    "unit_started": {
         "schema_version": "2.0.0",
         "machine_id": "M2",
         "boot_id": "boot-m2-001",
         "seq": 3,
+        "ts": 1767225600000,
+        "type": "unit_started",
+        "payload": {"unit_id": "U-0001", "started_ts": 1767225600000},
+        "data_source": "simulated",
+        "detector_version": "edge-v2.0.0",
+    },
+    "anomaly": {
+        "schema_version": "2.0.0",
+        "machine_id": "M2",
+        "boot_id": "boot-m2-001",
+        "seq": 4,
         "ts": 1767225604425,
         "type": "anomaly",
         "payload": {
@@ -58,7 +69,7 @@ EXAMPLE_EVENTS: dict[str, dict[str, Any]] = {
         "schema_version": "2.0.0",
         "machine_id": "M4",
         "boot_id": "boot-m4-001",
-        "seq": 10,
+        "seq": 11,
         "ts": 1767225615000,
         "type": "inspection",
         "payload": {

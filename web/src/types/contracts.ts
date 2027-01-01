@@ -95,6 +95,7 @@ export interface BufferSnapshot {
   capacity: number;
   downstream_machine_id: string;
   fill_ratio: number;
+  inconsistent?: boolean;
   level: number;
   upstream_machine_id: string;
 }
@@ -157,7 +158,7 @@ export interface DataQualityPayload {
   signal: string;
 }
 
-export type DataQualityProblem = "missing" | "stuck" | "out_of_range";
+export type DataQualityProblem = "missing" | "stuck" | "out_of_range" | "recovered";
 
 export type DataSource = "simulated" | "real";
 
@@ -290,7 +291,7 @@ export interface LineConfig {
   shift_duration_s?: number;
 }
 
-export type LineEvent = StateChangeEvent | CycleCompleteEvent | AnomalyEvent | InspectionEvent | HeartbeatEvent | DataQualityEvent;
+export type LineEvent = StateChangeEvent | CycleCompleteEvent | UnitStartedEvent | AnomalyEvent | InspectionEvent | HeartbeatEvent | DataQualityEvent;
 
 export interface LineStateResponse {
   as_of_ts: number;
@@ -341,6 +342,7 @@ export interface MachineMetrics {
   quality?: number | null;
   run_time_ms: number;
   total_count: number;
+  uninspected_count?: number;
   unknown_data_present?: boolean;
   window_ms: number;
 }
@@ -500,6 +502,24 @@ export interface StreamMessage {
   type: "state" | "metrics" | "bottleneck" | "incident" | "event";
 }
 
+export interface UnitStartedEvent {
+  boot_id: string;
+  data_source: DataSource;
+  detector_version: string;
+  event_id: string;
+  machine_id: string;
+  payload: UnitStartedPayload;
+  schema_version: string;
+  seq: number;
+  ts: number;
+  type: "unit_started";
+}
+
+export interface UnitStartedPayload {
+  started_ts: number;
+  unit_id?: string | null;
+}
+
 export interface UnitVisitRecord {
   in_ts: number;
   inferred?: boolean;
@@ -547,6 +567,7 @@ export interface WindowMetrics {
   good_units_out: number;
   line_throughput_per_hour?: number | null;
   machines: MachineMetrics[];
+  uninspected_units_out?: number;
   window_end_ts: number;
   window_name: "rolling_5m" | "shift";
   window_start_ts: number;

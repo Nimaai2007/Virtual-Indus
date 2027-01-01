@@ -49,6 +49,7 @@ class EventType(StrEnum):
     INSPECTION = "inspection"
     HEARTBEAT = "heartbeat"
     DATA_QUALITY = "data_quality"
+    UNIT_STARTED = "unit_started"
 
 
 class InspectionVerdict(StrEnum):
@@ -64,6 +65,7 @@ class DataQualityProblem(StrEnum):
     MISSING = "missing"
     STUCK = "stuck"
     OUT_OF_RANGE = "out_of_range"
+    RECOVERED = "recovered"
 
 
 class StateChangePayload(BaseContractModel):
@@ -90,6 +92,13 @@ class CycleCompletePayload(BaseContractModel):
                 f"ended_ts ({self.ended_ts}) must be >= started_ts ({self.started_ts})."
             )
         return self
+
+
+class UnitStartedPayload(BaseContractModel):
+    """Identity of a unit beginning processing at a machine."""
+
+    unit_id: IdentifierStr | None = None
+    started_ts: NonNegativeInt
 
 
 class AnomalyPayload(BaseContractModel):
@@ -176,6 +185,13 @@ class CycleCompleteEvent(_EventEnvelopeBase):
     payload: CycleCompletePayload
 
 
+class UnitStartedEvent(_EventEnvelopeBase):
+    """Event emitted when an identified or inferred unit begins processing."""
+
+    type: Literal[EventType.UNIT_STARTED] = EventType.UNIT_STARTED
+    payload: UnitStartedPayload
+
+
 class AnomalyEvent(_EventEnvelopeBase):
     """Event emitted when a threshold, EWMA drift, or ML anomaly fires."""
 
@@ -207,6 +223,7 @@ class DataQualityEvent(_EventEnvelopeBase):
 LineEvent = Annotated[
     StateChangeEvent
     | CycleCompleteEvent
+    | UnitStartedEvent
     | AnomalyEvent
     | InspectionEvent
     | HeartbeatEvent

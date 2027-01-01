@@ -568,6 +568,11 @@
           "title": "Fill Ratio",
           "type": "number"
         },
+        "inconsistent": {
+          "default": false,
+          "title": "Inconsistent",
+          "type": "boolean"
+        },
         "level": {
           "minimum": 0,
           "title": "Level",
@@ -880,7 +885,8 @@
       "enum": [
         "missing",
         "stuck",
-        "out_of_range"
+        "out_of_range",
+        "recovered"
       ],
       "title": "DataQualityProblem",
       "type": "string"
@@ -1590,7 +1596,8 @@
           "data_quality": "#/$defs/DataQualityEvent",
           "heartbeat": "#/$defs/HeartbeatEvent",
           "inspection": "#/$defs/InspectionEvent",
-          "state_change": "#/$defs/StateChangeEvent"
+          "state_change": "#/$defs/StateChangeEvent",
+          "unit_started": "#/$defs/UnitStartedEvent"
         },
         "propertyName": "type"
       },
@@ -1600,6 +1607,9 @@
         },
         {
           "$ref": "#/$defs/CycleCompleteEvent"
+        },
+        {
+          "$ref": "#/$defs/UnitStartedEvent"
         },
         {
           "$ref": "#/$defs/AnomalyEvent"
@@ -1920,6 +1930,12 @@
         "total_count": {
           "minimum": 0,
           "title": "Total Count",
+          "type": "integer"
+        },
+        "uninspected_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Uninspected Count",
           "type": "integer"
         },
         "unknown_data_present": {
@@ -2775,7 +2791,6 @@
       "description": "WebSocket payload emitted over WS /stream.",
       "properties": {
         "data": {
-          "additionalProperties": true,
           "title": "Data",
           "type": "object"
         },
@@ -2802,6 +2817,99 @@
         "data"
       ],
       "title": "StreamMessage",
+      "type": "object"
+    },
+    "UnitStartedEvent": {
+      "additionalProperties": false,
+      "description": "Event emitted when an identified or inferred unit begins processing.",
+      "properties": {
+        "boot_id": {
+          "title": "Boot Id",
+          "type": "string"
+        },
+        "data_source": {
+          "$ref": "#/$defs/DataSource"
+        },
+        "detector_version": {
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "Stable unique event identifier scoped by machine and boot session.",
+          "readOnly": true,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/UnitStartedPayload"
+        },
+        "schema_version": {
+          "default": "2.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "minimum": 0,
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "unit_started",
+          "default": "unit_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine_id",
+        "boot_id",
+        "seq",
+        "ts",
+        "data_source",
+        "detector_version",
+        "payload",
+        "event_id",
+        "type",
+        "schema_version"
+      ],
+      "title": "UnitStartedEvent",
+      "type": "object"
+    },
+    "UnitStartedPayload": {
+      "additionalProperties": false,
+      "description": "Identity of a unit beginning processing at a machine.",
+      "properties": {
+        "started_ts": {
+          "minimum": 0,
+          "title": "Started Ts",
+          "type": "integer"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        }
+      },
+      "required": [
+        "started_ts"
+      ],
+      "title": "UnitStartedPayload",
       "type": "object"
     },
     "UnitVisitRecord": {
@@ -3093,6 +3201,12 @@
           "title": "Machines",
           "type": "array"
         },
+        "uninspected_units_out": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Uninspected Units Out",
+          "type": "integer"
+        },
         "window_end_ts": {
           "minimum": 0,
           "title": "Window End Ts",
@@ -3187,6 +3301,9 @@
     },
     "StreamMessage": {
       "$ref": "#/$defs/StreamMessage"
+    },
+    "UnitStartedEvent": {
+      "$ref": "#/$defs/UnitStartedEvent"
     },
     "UnitVisitRecord": {
       "$ref": "#/$defs/UnitVisitRecord"

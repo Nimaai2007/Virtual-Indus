@@ -138,6 +138,12 @@
           "title": "Total Count",
           "type": "integer"
         },
+        "uninspected_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Uninspected Count",
+          "type": "integer"
+        },
         "unknown_data_present": {
           "default": false,
           "title": "Unknown Data Present",
@@ -203,6 +209,12 @@
           },
           "title": "Machines",
           "type": "array"
+        },
+        "uninspected_units_out": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Uninspected Units Out",
+          "type": "integer"
         },
         "window_end_ts": {
           "minimum": 0,

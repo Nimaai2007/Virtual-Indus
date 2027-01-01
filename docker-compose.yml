@@ -94,12 +94,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.python
-    command: ["python", "-m", "plant.service", "--scenario", "/app/scenarios/s4_m5_jam_blocking.yaml", "--mqtt-host", "broker", "--mqtt-port", "1883", "--speed", "2.0", "--loop"]
+    command: ["python", "-m", "plant.service", "--scenario", "${SCENARIO_PATH:-/app/scenarios/s4_m5_jam_blocking.yaml}", "--mqtt-host", "broker", "--mqtt-port", "1883", "--speed", "${SIM_SPEED:-1.0}", "--loop"]
     environment:
       LINE_CONFIG: /app/config/line.yaml
-      SCENARIO_PATH: /app/scenarios/s4_m5_jam_blocking.yaml
-      SIM_SPEED: "2.0"
-      SIM_LOOP: "true"
+      SCENARIO_PATH: ${SCENARIO_PATH:-/app/scenarios/s4_m5_jam_blocking.yaml}
+      SIM_SPEED: ${SIM_SPEED:-1.0}
+      SIM_LOOP: ${SIM_LOOP:-true}
     depends_on:
       - broker
       - edge-m1
@@ -128,7 +128,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
     ports:
       - "8001:8001"
     volumes:

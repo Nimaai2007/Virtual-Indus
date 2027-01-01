@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -131,6 +132,13 @@ class SqliteEventLog:
             );
             CREATE INDEX IF NOT EXISTS idx_rec_decisions_rec
                 ON recommendation_decisions(recommendation_id, decided_at_ts DESC);
+
+            CREATE TABLE IF NOT EXISTS rejected_messages (
+                rejection_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                received_at_ms INTEGER NOT NULL,
+                payload BLOB NOT NULL,
+                error TEXT NOT NULL
+            );
             """
         )
 
@@ -176,6 +184,66 @@ class SqliteEventLog:
         with self._lock:
             row = self._conn.execute("SELECT COUNT(*) FROM event_log;").fetchone()
         return int(row[0]) if row else 0
+
+    def record_rejected_message(self, payload: bytes, error: str) -> None:
+        """Persist an unparseable or invalid MQTT payload for later diagnosis."""
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO rejected_messages (received_at_ms, payload, error)
+                VALUES (?, ?, ?);
+                """,
+                (int(time.time() * 1000), sqlite3.Binary(payload), error),
+            )
+
+    def list_rejected_messages(self) -> list[dict[str, str]]:
+        """Return rejected MQTT payloads in arrival order."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT payload, error FROM rejected_messages
+                ORDER BY rejection_id ASC;
+                """
+            ).fetchall()
+        return [
+            {
+                "payload": bytes(row[0]).decode("utf-8", errors="replace"),
+                "error": str(row[1]),
+            }
+            for row in rows
+        ]
+
+    def sequence_gaps(self) -> list[dict[str, int | str]]:
+        """Return missing sequence ranges grouped by machine and edge boot session."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT machine_id, boot_id, seq
+                FROM event_log
+                ORDER BY machine_id ASC, boot_id ASC, seq ASC;
+                """
+            ).fetchall()
+
+        gaps: list[dict[str, int | str]] = []
+        active_key: tuple[str, str] | None = None
+        expected_seq = 1
+        for row in rows:
+            machine_id, boot_id, seq = str(row[0]), str(row[1]), int(row[2])
+            key = (machine_id, boot_id)
+            if key != active_key:
+                active_key = key
+                expected_seq = 1
+            if seq > expected_seq:
+                gaps.append(
+                    {
+                        "machine_id": machine_id,
+                        "boot_id": boot_id,
+                        "missing_from": expected_seq,
+                        "missing_to": seq - 1,
+                    }
+                )
+            expected_seq = max(expected_seq, seq + 1)
+        return gaps
 
     def iter_ordered_events(
         self,
@@ -244,6 +312,15 @@ class SqliteEventLog:
                     VALUES (?, ?, ?, ?, ?);
                     """,
                     (at_ts, at_mid, at_seq, events_applied, state_json),
+                )
+                cur.execute(
+                    """
+                    DELETE FROM twin_snapshots
+                    WHERE snapshot_id NOT IN (
+                        SELECT snapshot_id FROM twin_snapshots
+                        ORDER BY snapshot_id DESC LIMIT 10
+                    );
+                    """
                 )
                 cur.execute("COMMIT;")
             except Exception:
@@ -406,21 +483,50 @@ class SqliteEventLog:
             for r in rows
         ]
 
-    def recent_events(self, limit: int = 100) -> list[LineEvent]:
-        """Return the latest `limit` events in chronological `(ts, machine_id, seq)` order."""
+    def query_events(
+        self,
+        *,
+        limit: int = 100,
+        machine_id: str | None = None,
+        event_type: str | None = None,
+        start_ts: int | None = None,
+        end_ts: int | None = None,
+    ) -> list[LineEvent]:
+        """Search events by machine, type, and inclusive timestamp range."""
+        conditions: list[str] = []
+        params: list[object] = []
+        if machine_id is not None:
+            conditions.append("machine_id = ?")
+            params.append(machine_id)
+        if event_type is not None:
+            conditions.append("event_type = ?")
+            params.append(event_type)
+        if start_ts is not None:
+            conditions.append("ts >= ?")
+            params.append(start_ts)
+        if end_ts is not None:
+            conditions.append("ts <= ?")
+            params.append(end_ts)
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        params.append(limit)
         with self._lock:
             rows = self._conn.execute(
-                """
+                f"""
                 SELECT raw_json
                 FROM event_log
+                {where}
                 ORDER BY ts DESC, machine_id DESC, seq DESC
                 LIMIT ?;
                 """,
-                (limit,),
+                params,
             ).fetchall()
         events = [parse_event_json(str(r[0])) for r in rows]
         events.reverse()
         return events
+
+    def recent_events(self, limit: int = 100) -> list[LineEvent]:
+        """Return the latest `limit` events in chronological order."""
+        return self.query_events(limit=limit)
 
     def upsert_incident(self, incident: IncidentRecord) -> None:
         """Persist or update an incident record in SQLite WAL."""

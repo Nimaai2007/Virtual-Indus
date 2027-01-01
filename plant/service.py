@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import signal
 import threading
@@ -18,11 +19,38 @@ from paho.mqtt.enums import CallbackAPIVersion
 from contracts import load_line_config, load_scenario_config
 
 from .simulator import PlantSimulator
+from .telemetry import PlantTelemetrySample
+
+logger = logging.getLogger(__name__)
 
 
 def raw_telemetry_topic(line_id: str, machine_id: str) -> str:
     """Internal plant-to-edge telemetry topic."""
     return f"plant/{line_id}/machine/{machine_id}/raw"
+
+
+def _live_tick_interval_s(tick_ms: int, *, speed: float) -> float:
+    """Keep wall-clock telemetry cadence aligned with the live simulation clock."""
+    del speed
+    return tick_ms / 1000.0
+
+
+def _next_simulation_start(previous_end_ts: int, tick_ms: int) -> int:
+    """Start the next repeated scenario immediately after the previous final tick."""
+    return previous_end_ts + tick_ms
+
+
+def _serialize_sample(sample: PlantTelemetrySample, *, run_number: int) -> str:
+    payload = asdict(sample)
+    for cycle in payload["completed_cycles"]:
+        if cycle["unit_id"] is not None:
+            cycle["unit_id"] = f"run-{run_number}-{cycle['unit_id']}"
+    for unit_start in payload["unit_starts"]:
+        if unit_start["unit_id"] is not None:
+            unit_start["unit_id"] = f"run-{run_number}-{unit_start['unit_id']}"
+    if payload["current_unit_id"] is not None:
+        payload["current_unit_id"] = f"run-{run_number}-{payload['current_unit_id']}"
+    return json.dumps(payload, separators=(",", ":"))
 
 
 def run_plant_mqtt_service(
@@ -52,13 +80,17 @@ def run_plant_mqtt_service(
 
     try:
         iteration = 0
+        next_start_ts: int | None = None
+        if speed != 1.0:
+            logger.warning("Live plant speed is fixed at 1.0; ignoring --speed=%s", speed)
         while not stop_flag.is_set():
             sim = PlantSimulator(
                 line_cfg,
                 scenario,
-                start_ts=int(time.time() * 1000) + iteration * 1000,
+                start_ts=next_start_ts if next_start_ts is not None else int(time.time() * 1000),
             )
-            tick_interval_s = max(0.005, (scenario.tick_ms / 1000.0) / max(speed, 0.1))
+            next_start_ts = _next_simulation_start(sim.end_ts, scenario.tick_ms)
+            tick_interval_s = _live_tick_interval_s(scenario.tick_ms, speed=speed)
             next_wall = time.monotonic()
 
             for _, samples in sim.iter_ticks():
@@ -66,7 +98,7 @@ def run_plant_mqtt_service(
                     break
                 for sample in samples:
                     topic = raw_telemetry_topic(line_cfg.line_id, sample.machine_id)
-                    payload = json.dumps(asdict(sample), separators=(",", ":"))
+                    payload = _serialize_sample(sample, run_number=iteration)
                     client.publish(topic, payload=payload, qos=1, retain=False)
                 next_wall += tick_interval_s
                 sleep_s = next_wall - time.monotonic()
@@ -95,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--mqtt-host", default=os.environ.get("MQTT_HOST", "localhost"))
     parser.add_argument("--mqtt-port", type=int, default=int(os.environ.get("MQTT_PORT", "1883")))
-    parser.add_argument("--speed", type=float, default=float(os.environ.get("SIM_SPEED", "2.0")))
+    parser.add_argument("--speed", type=float, default=float(os.environ.get("SIM_SPEED", "1.0")))
     parser.add_argument(
         "--loop",
         action="store_true",

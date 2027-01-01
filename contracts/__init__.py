@@ -46,6 +46,8 @@ from .events import (
     MachineState,
     StateChangeEvent,
     StateChangePayload,
+    UnitStartedEvent,
+    UnitStartedPayload,
     parse_event,
     parse_event_json,
 )
@@ -149,6 +151,8 @@ __all__ = [
     "SensorThresholdConfig",
     "StateChangeEvent",
     "StateChangePayload",
+    "UnitStartedEvent",
+    "UnitStartedPayload",
     "StreamMessage",
     "UnitVisitRecord",
     "WhatIfChange",
