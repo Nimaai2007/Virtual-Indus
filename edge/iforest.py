@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -196,6 +197,9 @@ class NumpyIsolationForest:
         return np.where(scores >= self.threshold_, -1, 1).astype(np.int64)
 
 
+_CALIBRATE_LOCK = threading.Lock()
+
+
 class MachineIsolationDetector:
     """Per-machine rolling window Isolation Forest anomaly detector."""
 
@@ -218,13 +222,14 @@ class MachineIsolationDetector:
             window_ms=edge_settings.window_ms,
             min_samples=max(8, int(edge_settings.window_ms / max(1, sample_interval_ms) * 0.9)),
         )
-        self._forest = self._calibrate_healthy_forest(
-            machine_config=machine_config,
-            window_ms=edge_settings.window_ms,
-            sample_interval_ms=sample_interval_ms,
-            contamination=min(edge_settings.iforest_contamination, 0.01),
-            seed=seed,
-        )
+        with _CALIBRATE_LOCK:
+            self._forest = self._calibrate_healthy_forest(
+                machine_config=machine_config,
+                window_ms=edge_settings.window_ms,
+                sample_interval_ms=sample_interval_ms,
+                contamination=min(edge_settings.iforest_contamination, 0.01),
+                seed=seed,
+            )
         self._last_eval_ts: int | None = None
         self._last_emit_ts: int | None = None
         self._active = False
