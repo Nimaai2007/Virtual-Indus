@@ -122,16 +122,42 @@ def compute_method_a(
         )
 
     momentary_shares = {mid: round(momentary_ms[mid] / total_momentary, 6) for mid in machine_ids}
-    # Prefer the downstream-most tied machine (`item[0]`) in a serial line when
-    # upstream stations share identical active streaks prior to buffer saturation.
-    best_mid = max(
-        enumerate(machine_ids),
-        key=lambda item: (
-            momentary_ms[item[1]],
-            active_durations_ms[item[1]],
-            item[0],
-        ),
-    )[1]
+    history_span = window_end_ts - history_start
+    if (
+        len(machine_ids) > 1
+        and history_span > 0
+        and all(active_durations_ms[mid] >= history_span for mid in machine_ids)
+    ):
+        return BottleneckMethodAResult(
+            status=BottleneckStatus.NO_VERDICT,
+            reason="no_blocking_or_starvation_yet",
+            active_durations_ms=active_durations_ms,
+            momentary_shares=momentary_shares,
+            shift_count=shift_count,
+        )
+
+    # Advance downstream across contiguous ties (and blocked gaps), stopping before any
+    # starved gap where downstream stations only run on warm-up buffer inventory.
+    top_pair = max((momentary_ms[mid], active_durations_ms[mid]) for mid in machine_ids)
+    tied_indices = [
+        idx
+        for idx, mid in enumerate(machine_ids)
+        if abs(momentary_ms[mid] - top_pair[0]) <= 1e-6 and active_durations_ms[mid] == top_pair[1]
+    ]
+    chosen_idx = tied_indices[0]
+    for next_idx in tied_indices[1:]:
+        if next_idx == chosen_idx + 1:
+            chosen_idx = next_idx
+            continue
+        gap_mids = machine_ids[chosen_idx + 1 : next_idx]
+        gap_blocked = all(
+            any(st == MachineState.BLOCKED for _, _, st in intervals_by_m[gm]) for gm in gap_mids
+        )
+        if gap_blocked:
+            chosen_idx = next_idx
+        else:
+            break
+    best_mid = machine_ids[chosen_idx]
     return BottleneckMethodAResult(
         status=BottleneckStatus.VERDICT,
         bottleneck_machine_id=best_mid,
@@ -337,11 +363,7 @@ def compute_bottleneck_response(
             continue
 
         candidate = res_a.bottleneck_machine_id
-        if reported is None:
-            reported = candidate
-            pending = None
-            pending_since = None
-        elif candidate == reported:
+        if candidate == reported:
             pending = None
             pending_since = None
         else:

@@ -509,9 +509,11 @@ def run_evaluation(
                         }
                     )
                 else:
-                    # Pick active fault window + 30s persistence or end of run, matching DES horizon.
+                    # Pick active fault window after 30s persistence or end of run, matching DES horizon.
                     bn_eval_ts = sim.end_ts
-                    if scenario.scenario_id in ("S1", "S4", "S5"):
+                    if scenario.scenario_id == "S1":
+                        bn_eval_ts = sim.start_ts + 180_000
+                    elif scenario.scenario_id in ("S4", "S5"):
                         bn_eval_ts = sim.start_ts + 145_000
                     gt_bn, speed_deltas = _compute_sim_ground_truth_bottleneck(
                         line_cfg, scenario, horizon_end_ts=bn_eval_ts
