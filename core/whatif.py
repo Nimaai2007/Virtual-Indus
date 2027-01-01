@@ -72,6 +72,14 @@ def run_what_if(
     as_of_ts: int | None = None,
 ) -> WhatIfResult:
     """Run N seeded baseline vs. counterfactual DES replications over H minutes."""
+    machine_ids = {machine.id for machine in line_config.machines}
+    buffer_ids = {buffer.id for buffer in line_config.buffers}
+    for change in request.changes:
+        if change.machine_id is not None and change.machine_id not in machine_ids:
+            raise ValueError(f"Unknown machine_id {change.machine_id!r} in what-if change.")
+        if change.buffer_id is not None and change.buffer_id not in buffer_ids:
+            raise ValueError(f"Unknown buffer_id {change.buffer_id!r} in what-if change.")
+
     start_ts, snapshot = build_live_snapshot(twin, line_config, as_of_ts=as_of_ts)
     horizon_ms = max(1000, int(round(request.horizon_minutes * 60_000.0)))
     end_ts = start_ts + horizon_ms

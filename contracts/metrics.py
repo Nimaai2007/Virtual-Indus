@@ -36,6 +36,7 @@ class MachineMetrics(BaseContractModel):
     total_count: NonNegativeInt
     good_count: NonNegativeInt
     defect_count: NonNegativeInt
+    uninspected_count: NonNegativeInt = 0
     availability: NonNegativeFiniteFloat | None = None
     performance: NonNegativeFiniteFloat | None = None
     quality: NonNegativeFiniteFloat | None = None
@@ -52,6 +53,7 @@ class WindowMetrics(BaseContractModel):
     window_end_ts: NonNegativeInt
     line_throughput_per_hour: NonNegativeFiniteFloat | None = None
     good_units_out: NonNegativeInt
+    uninspected_units_out: NonNegativeInt = 0
     machines: list[MachineMetrics]
 
 

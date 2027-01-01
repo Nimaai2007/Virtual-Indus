@@ -20,6 +20,7 @@ from .events import (
     InspectionEvent,
     LineEvent,
     StateChangeEvent,
+    UnitStartedEvent,
 )
 from .generate_ts import generate_typescript_file
 from .incidents import (
@@ -59,6 +60,7 @@ def build_schema_bundle() -> dict[str, Any]:
     models: list[tuple[type[BaseModel], Literal["validation", "serialization"]]] = [
         (StateChangeEvent, "serialization"),
         (CycleCompleteEvent, "serialization"),
+        (UnitStartedEvent, "serialization"),
         (AnomalyEvent, "serialization"),
         (InspectionEvent, "serialization"),
         (HeartbeatEvent, "serialization"),

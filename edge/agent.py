@@ -22,6 +22,8 @@ from contracts import (
     MachineState,
     StateChangeEvent,
     StateChangePayload,
+    UnitStartedEvent,
+    UnitStartedPayload,
 )
 from plant.telemetry import PlantTelemetrySample
 
@@ -63,6 +65,7 @@ class EdgeAgent:
         self._last_heartbeat_ts: int | None = None
         self._state_machine = MachineStateMachine(initial_state=MachineState.UNKNOWN)
         self._rules = RuleEngine(self._machine_cfg, line_config.edge)
+        self._inspection_readings: dict[tuple[str | None, int], list[float]] = {}
         self._iforest: MachineIsolationDetector | None = (
             MachineIsolationDetector(self._machine_cfg, line_config.edge)
             if enable_iforest
@@ -164,6 +167,21 @@ class EdgeAgent:
         )
         self._record_event(ev, emitted)
 
+    def _emit_unit_started(
+        self, ts: int, payload: UnitStartedPayload, emitted: list[LineEvent]
+    ) -> None:
+        ev = UnitStartedEvent(
+            schema_version=self._line_config.edge.schema_version,
+            machine_id=self.machine_id,
+            boot_id=self._boot_id,
+            seq=self._next_seq(),
+            ts=ts,
+            data_source=self._data_source,
+            detector_version=self._line_config.edge.detector_version,
+            payload=payload,
+        )
+        self._record_event(ev, emitted)
+
     def _emit_inspection(
         self, ts: int, payload: InspectionPayload, emitted: list[LineEvent]
     ) -> None:
@@ -181,7 +199,11 @@ class EdgeAgent:
 
     def _maybe_emit_heartbeat(self, ts: int, emitted: list[LineEvent]) -> None:
         interval_ms = self._line_config.edge.heartbeat_interval_ms
-        if self._last_heartbeat_ts is not None and (ts - self._last_heartbeat_ts) < interval_ms:
+        if (
+            self._last_heartbeat_ts is not None
+            and ts >= self._last_heartbeat_ts
+            and (ts - self._last_heartbeat_ts) < interval_ms
+        ):
             return
         self._last_heartbeat_ts = ts
         ev = HeartbeatEvent(
@@ -207,6 +229,16 @@ class EdgeAgent:
             )
 
         emitted: list[LineEvent] = []
+        if (
+            self._machine_cfg.inspection_enabled
+            and self._machine_cfg.inspection_signal is not None
+            and sample.current_unit_started_ts is not None
+        ):
+            inspection_value = sample.sensors.get(self._machine_cfg.inspection_signal)
+            if inspection_value is not None:
+                key = (sample.current_unit_id, sample.current_unit_started_ts)
+                self._inspection_readings.setdefault(key, []).append(inspection_value)
+
         rule_res = self._rules.process_sensors(sample.ts, sample.sensors)
 
         for dq_payload in rule_res.data_quality:
@@ -266,11 +298,25 @@ class EdgeAgent:
                 ),
                 emitted,
             )
-            cyc_anomaly, insp = self._rules.process_completed_cycle(cyc)
+            readings = self._inspection_readings.pop((cyc.unit_id, cyc.started_ts), [])
+            cyc_anomaly, insp = self._rules.process_completed_cycle(
+                cyc,
+                inspection_value=max(readings) if readings else None,
+            )
             if cyc_anomaly is not None:
                 self._emit_anomaly(cyc.ended_ts, cyc_anomaly, emitted)
             if insp is not None:
                 self._emit_inspection(cyc.ended_ts, insp, emitted)
+
+        for unit_start in sample.unit_starts:
+            self._emit_unit_started(
+                unit_start.started_ts,
+                UnitStartedPayload(
+                    unit_id=unit_start.unit_id,
+                    started_ts=unit_start.started_ts,
+                ),
+                emitted,
+            )
 
         self._maybe_emit_heartbeat(sample.ts, emitted)
 

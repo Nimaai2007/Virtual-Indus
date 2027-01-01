@@ -20,6 +20,7 @@ from contracts import (
     AskRequest,
     AskResponse,
     BottleneckResponse,
+    EventType,
     ExposureComparison,
     IncidentDetailResponse,
     IncidentListResponse,
@@ -197,15 +198,20 @@ def create_app(
     app.state.event_log = event_log
     app.state.ingest = ingest
     app.state.hub = hub
+    app.state.subscriber = subscriber
 
     @app.get("/health")
     def health() -> dict[str, Any]:
+        sequence_gaps = event_log.sequence_gaps()
+        mqtt_healthy = subscriber.healthy if subscriber is not None else True
         return {
-            "status": "ok",
+            "status": "ok" if mqtt_healthy and not sequence_gaps else "degraded",
             "line_id": line_config.line_id,
             "events_logged": event_log.count_events(),
             "pending_lateness": ingest.pending_lateness_count(),
             "mqtt_connected": subscriber.connected if subscriber is not None else False,
+            "mqtt_thread_alive": subscriber.thread_alive if subscriber is not None else False,
+            "sequence_gaps": sequence_gaps,
         }
 
     @app.get("/state", response_model=LineStateResponse)
@@ -264,9 +270,22 @@ def create_app(
     @app.get("/events")
     def get_recent_events(
         limit: int = Query(default=100, ge=1, le=500),
+        machine_id: str | None = Query(default=None),
+        event_type: EventType | None = None,
+        start_ts: int | None = Query(default=None, ge=0),
+        end_ts: int | None = Query(default=None, ge=0),
     ) -> list[dict[str, Any]]:
+        if start_ts is not None and end_ts is not None and start_ts > end_ts:
+            raise HTTPException(status_code=422, detail="start_ts must be <= end_ts.")
         return [
-            ev.model_dump(mode="json", by_alias=True) for ev in event_log.recent_events(limit=limit)
+            ev.model_dump(mode="json", by_alias=True)
+            for ev in event_log.query_events(
+                limit=limit,
+                machine_id=machine_id,
+                event_type=event_type.value if event_type is not None else None,
+                start_ts=start_ts,
+                end_ts=end_ts,
+            )
         ]
 
     @app.get("/incidents", response_model=IncidentListResponse)
@@ -340,7 +359,10 @@ def create_app(
         body: WhatIfRequest,
         as_of_ts: int | None = Query(default=None, ge=0),
     ) -> WhatIfResult:
-        return ingest.run_what_if(body, as_of_ts=as_of_ts)
+        try:
+            return ingest.run_what_if(body, as_of_ts=as_of_ts)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.post("/ask", response_model=AskResponse)
     async def post_ask(body: AskRequest) -> AskResponse:

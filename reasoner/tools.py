@@ -58,6 +58,8 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "properties": {
                 "machine_id": {"type": "string"},
                 "event_type": {"type": "string"},
+                "start_ts": {"type": "integer", "description": "Inclusive start epoch ms."},
+                "end_ts": {"type": "integer", "description": "Inclusive end epoch ms."},
                 "limit": {"type": "integer"},
             },
         },
@@ -146,15 +148,16 @@ class InProcessToolBackend:
             machine_id = arguments.get("machine_id")
             event_type = arguments.get("event_type")
             limit = min(100, max(1, int(arguments.get("limit", 40))))
-            events = self._ingest.event_log.recent_events(limit=300)
-            filtered = []
-            for ev in events:
-                if machine_id and ev.machine_id != machine_id:
-                    continue
-                if event_type and ev.type.value != event_type:
-                    continue
-                filtered.append(ev.model_dump(mode="json", by_alias=True))
-            return filtered[-limit:]
+            events = self._ingest.event_log.query_events(
+                limit=limit,
+                machine_id=str(machine_id) if machine_id else None,
+                event_type=str(event_type) if event_type else None,
+                start_ts=int(arguments["start_ts"])
+                if arguments.get("start_ts") is not None
+                else None,
+                end_ts=int(arguments["end_ts"]) if arguments.get("end_ts") is not None else None,
+            )
+            return [ev.model_dump(mode="json", by_alias=True) for ev in events]
 
         if name == "trace_units":
             raw_uids = arguments.get("unit_ids")
@@ -241,18 +244,13 @@ class HttpToolBackend:
 
             if name == "get_events":
                 limit = min(100, max(1, int(arguments.get("limit", 40))))
-                r = await client.get(f"{self._base}/events", params={"limit": 300})
+                event_params: dict[str, Any] = {"limit": limit}
+                for key in ("machine_id", "event_type", "start_ts", "end_ts"):
+                    if arguments.get(key) is not None:
+                        event_params[key] = arguments[key]
+                r = await client.get(f"{self._base}/events", params=event_params)
                 r.raise_for_status()
-                items = list(r.json())
-                mid = arguments.get("machine_id")
-                etype = arguments.get("event_type")
-                filtered = [
-                    ev
-                    for ev in items
-                    if (not mid or ev.get("machine_id") == mid)
-                    and (not etype or ev.get("type") == etype)
-                ]
-                return filtered[-limit:]
+                return list(r.json())
 
             if name == "trace_units":
                 params_str: dict[str, Any] = {

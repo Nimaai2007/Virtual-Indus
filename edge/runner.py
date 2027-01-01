@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import logging
 import os
 import signal
 import threading
@@ -18,11 +19,13 @@ from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
 from contracts import DataSource, LineConfig, load_line_config
-from plant.telemetry import CompletedCycleSignal, PlantTelemetrySample
+from plant.telemetry import CompletedCycleSignal, PlantTelemetrySample, UnitStartedSignal
 
 from .agent import EdgeAgent
 from .outbox import SqliteOutbox
 from .transport import MqttOutboxPublisher
+
+logger = logging.getLogger(__name__)
 
 
 def raw_telemetry_topic(line_id: str, machine_id: str) -> str:
@@ -41,14 +44,16 @@ def decode_plant_sample(raw_payload: bytes | bytearray) -> PlantTelemetrySample:
             ended_ts=int(c["ended_ts"]),
             cycle_ms=float(c["cycle_ms"]),
             ideal_ms=float(c["ideal_ms"]),
-            inspection_signal_name=c.get("inspection_signal_name"),
-            inspection_signal_value=(
-                float(c["inspection_signal_value"])
-                if c.get("inspection_signal_value") is not None
-                else None
-            ),
         )
         for c in data.get("completed_cycles", [])
+    ]
+    unit_starts = [
+        UnitStartedSignal(
+            machine_id=str(start["machine_id"]),
+            unit_id=start.get("unit_id"),
+            started_ts=int(start["started_ts"]),
+        )
+        for start in data.get("unit_starts", [])
     ]
     return PlantTelemetrySample(
         machine_id=str(data["machine_id"]),
@@ -60,7 +65,31 @@ def decode_plant_sample(raw_payload: bytes | bytearray) -> PlantTelemetrySample:
         machine_fault_active=bool(data["machine_fault_active"]),
         machine_setup_active=bool(data["machine_setup_active"]),
         completed_cycles=cycles,
+        unit_starts=unit_starts,
+        current_unit_id=data.get("current_unit_id"),
+        current_unit_started_ts=(
+            int(data["current_unit_started_ts"])
+            if data.get("current_unit_started_ts") is not None
+            else None
+        ),
     )
+
+
+def decode_plant_sample_or_reject(
+    raw_payload: bytes | bytearray,
+    *,
+    outbox: SqliteOutbox,
+) -> PlantTelemetrySample | None:
+    """Decode telemetry, persisting invalid payloads instead of escaping the MQTT callback."""
+    try:
+        return decode_plant_sample(raw_payload)
+    except Exception as exc:
+        logger.exception("Rejected raw plant telemetry payload")
+        try:
+            outbox.record_rejected_message(bytes(raw_payload), str(exc))
+        except Exception:
+            logger.exception("Failed to persist rejected raw plant telemetry payload")
+        return None
 
 
 def run_edge_service(
@@ -119,11 +148,20 @@ def run_edge_service(
     ) -> None:
         del client, userdata
         nonlocal last_raw_wall_ms, last_sample_ts
-        sample = decode_plant_sample(msg.payload)
-        with sample_lock:
-            last_raw_wall_ms = int(time.time() * 1000)
-            last_sample_ts = sample.ts
-            agent.process_sample(sample)
+        sample = decode_plant_sample_or_reject(msg.payload, outbox=outbox)
+        if sample is None:
+            return
+        try:
+            with sample_lock:
+                last_raw_wall_ms = int(time.time() * 1000)
+                last_sample_ts = sample.ts
+                agent.process_sample(sample)
+        except Exception as exc:
+            logger.exception("Failed to process raw plant telemetry")
+            try:
+                outbox.record_rejected_message(bytes(msg.payload), str(exc))
+            except Exception:
+                logger.exception("Failed to persist rejected raw plant telemetry")
 
     sub_client.on_connect = on_connect
     sub_client.on_message = on_message

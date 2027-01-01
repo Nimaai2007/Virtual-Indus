@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from contracts import (
@@ -32,17 +33,58 @@ from contracts import (
 )
 from core import CoreIngestService, SqliteEventLog, create_app
 from reasoner import (
+    GeminiProvider,
     InProcessToolBackend,
     LLMResponse,
     LLMToolCall,
     ReasonerAuditStore,
     ReasonerEngine,
+    ToolCallRecord,
+    ToolEvidenceCorpus,
     build_provider_from_env,
     create_reasoner_app,
+    validate_grounded_output,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LINE_YAML = ROOT_DIR / "config" / "line.yaml"
+
+
+def _reasoner_payload(
+    *,
+    headline: str = "M2 sensor reading observed",
+    metrics: list[dict[str, Any]] | None = None,
+    confidence: str = "low",
+) -> dict[str, Any]:
+    return {
+        "headline": headline,
+        "suspected_root_cause": None,
+        "confidence": confidence,
+        "evidence": ["M2:b2:2"],
+        "metrics": metrics or [],
+        "actions": [],
+        "unknowns": [],
+        "insufficient_evidence": False,
+    }
+
+
+def _temperature_evidence() -> ToolEvidenceCorpus:
+    corpus = ToolEvidenceCorpus()
+    corpus.ingest_tool_result(
+        ToolCallRecord(
+            tool_call_id="tc_ev",
+            name="get_events",
+            arguments={"machine_id": "M2"},
+            result=[
+                {
+                    "event_id": "M2:b2:2",
+                    "machine_id": "M2",
+                    "payload": {"signal": "motor_temp_c", "value": 56.0},
+                }
+            ],
+        )
+    )
+    return corpus
 
 
 class _ScriptedFakeProvider:
@@ -307,7 +349,7 @@ def test_fake_model_rejects_unknown_event_id_ungrounded_numbers_and_high_confide
                 "suspected_root_cause": "M2 pressure_bar low",
                 "confidence": "medium",
                 "evidence": ["M2:b2:2"],
-                "metrics": [{"name": "pressure_bar", "value": 3.8, "tool_call_id": "tc_1"}],
+                "metrics": [{"name": "M2_pressure_bar", "value": 3.8, "tool_call_id": "tc_1"}],
                 "actions": [],
                 "unknowns": ["Small sample size"],
                 "insufficient_evidence": True,
@@ -414,6 +456,83 @@ def test_fake_model_rejects_unknown_event_id_ungrounded_numbers_and_high_confide
     finally:
         audit.close()
         log.close()
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "temperature:999",
+        "ninety percent",
+        "M99 caused the defects",
+    ],
+)
+def test_validator_rejects_unparsed_values_unknown_machines_and_causation(
+    headline: str,
+) -> None:
+    validated, errors = validate_grounded_output(
+        _reasoner_payload(headline=headline), _temperature_evidence()
+    )
+    assert validated is None
+    assert errors
+
+
+def test_validator_matches_metrics_by_name_and_accepts_ratio_percentages() -> None:
+    corpus = _temperature_evidence()
+    corpus.ingest_tool_result(
+        ToolCallRecord(
+            tool_call_id="tc_metrics",
+            name="get_metrics",
+            arguments={},
+            result={
+                "rolling_5m": {"machines": [{"machine_id": "M2", "total_count": 40, "oee": 0.62}]}
+            },
+        )
+    )
+    wrong_count_as_oee = _reasoner_payload(
+        headline="M2 OEE is 40 percent",
+        metrics=[{"name": "M2_oee", "value": 40, "tool_call_id": "tc_metrics"}],
+    )
+    validated, errors = validate_grounded_output(wrong_count_as_oee, corpus)
+    assert validated is None
+    assert errors
+
+    wrong_name = _reasoner_payload(
+        metrics=[{"name": "M2_pressure_bar", "value": 56, "tool_call_id": "tc_ev"}]
+    )
+    validated, errors = validate_grounded_output(wrong_name, corpus)
+    assert validated is None
+    assert errors
+
+    ratio_percent = _reasoner_payload(
+        headline="M2 OEE is 62 percent",
+        metrics=[{"name": "M2_oee", "value": 62, "tool_call_id": "tc_metrics"}],
+    )
+    validated, errors = validate_grounded_output(ratio_percent, corpus)
+    assert validated is not None
+    assert errors == []
+
+
+def test_validator_requires_sufficient_exposure_for_high_confidence() -> None:
+    validated, errors = validate_grounded_output(
+        _reasoner_payload(
+            headline="M2 motor temperature is associated with defects",
+            confidence="high",
+        ),
+        _temperature_evidence(),
+    )
+    assert validated is None
+    assert any("exposure" in error.lower() for error in errors)
+
+
+def test_gemini_uses_provider_default_when_base_url_is_empty(monkeypatch: Any) -> None:
+    monkeypatch.setenv("LLM_DISABLED", "false")
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL", "gemini-test")
+    monkeypatch.setenv("LLM_BASE_URL", "")
+    provider = build_provider_from_env()
+    assert isinstance(provider, GeminiProvider)
+    assert provider._base_url == "https://generativelanguage.googleapis.com/v1beta"
 
 
 def test_line_works_with_llm_off_and_reasoner_service_endpoints(

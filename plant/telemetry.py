@@ -21,8 +21,15 @@ class CompletedCycleSignal:
     ended_ts: int
     cycle_ms: float
     ideal_ms: float
-    inspection_signal_name: str | None = None
-    inspection_signal_value: float | None = None
+
+
+@dataclass(frozen=True)
+class UnitStartedSignal:
+    """Raw observation that a physical unit has entered a machine."""
+
+    machine_id: str
+    unit_id: str | None
+    started_ts: int
 
 
 @dataclass(frozen=True)
@@ -38,6 +45,9 @@ class PlantTelemetrySample:
     machine_fault_active: bool
     machine_setup_active: bool
     completed_cycles: list[CompletedCycleSignal] = field(default_factory=list)
+    unit_starts: list[UnitStartedSignal] = field(default_factory=list)
+    current_unit_id: str | None = None
+    current_unit_started_ts: int | None = None
 
 
 @dataclass(frozen=True)
@@ -67,8 +77,8 @@ class TelemetryGenerator:
         self._line_config = line_config
         self._start_ts = start_ts
         self._rng = random.Random(seed ^ 0x9E3779B9)
-        self._unit_inspection_samples: dict[tuple[str, str], list[float]] = {}
         self._last_sample_ts: dict[tuple[str, str], int] = {}
+        self._last_started_unit: dict[str, str] = {}
 
     def sample_tick(
         self,
@@ -95,35 +105,8 @@ class TelemetryGenerator:
                     m_rt, sensor_cfg.name, sensor_cfg.nominal, sensor_cfg.noise_std, tick_ts
                 )
 
-            # Record inline inspection sensor value for the unit currently in process.
-            if (
-                m_rt.config.inspection_enabled
-                and m_rt.config.inspection_signal is not None
-                and m_rt.current_unit is not None
-                and m_rt.state == MachineState.PRODUCING
-            ):
-                sig_val = sensor_values.get(m_rt.config.inspection_signal)
-                if sig_val is not None:
-                    self._unit_inspection_samples.setdefault(
-                        (mid, m_rt.current_unit.unit_id), []
-                    ).append(sig_val)
-
             completed_signals: list[CompletedCycleSignal] = []
             for cyc in cycles_by_machine.get(mid, []):
-                insp_name = (
-                    m_rt.config.inspection_signal if m_rt.config.inspection_enabled else None
-                )
-                insp_val: float | None = None
-                if insp_name is not None:
-                    recorded = self._unit_inspection_samples.pop((mid, cyc.unit_id), [])
-                    if recorded:
-                        insp_val = round(max(recorded), 4)
-                    else:
-                        # Fallback if cycle started/ended between ticks.
-                        sensor_cfg = next(s for s in m_rt.config.sensors if s.name == insp_name)
-                        base = sensor_cfg.nominal + (8.2 if cyc.latent_defect else 0.0)
-                        insp_val = round(base + self._rng.gauss(0.0, sensor_cfg.noise_std), 4)
-
                 completed_signals.append(
                     CompletedCycleSignal(
                         machine_id=cyc.machine_id,
@@ -132,10 +115,21 @@ class TelemetryGenerator:
                         ended_ts=cyc.ended_ts,
                         cycle_ms=cyc.cycle_ms,
                         ideal_ms=cyc.ideal_ms,
-                        inspection_signal_name=insp_name,
-                        inspection_signal_value=insp_val,
                     )
                 )
+
+            unit_starts: list[UnitStartedSignal] = []
+            if m_rt.current_unit is not None and m_rt.cycle_started_ts is not None:
+                unit = m_rt.current_unit
+                if self._last_started_unit.get(mid) != unit.unit_id:
+                    self._last_started_unit[mid] = unit.unit_id
+                    unit_starts.append(
+                        UnitStartedSignal(
+                            machine_id=mid,
+                            unit_id=unit.unit_id if m_rt.config.emit_unit_id else None,
+                            started_ts=m_rt.cycle_started_ts,
+                        )
+                    )
 
             infeed_present = m_rt.state != MachineState.STARVED
             outfeed_blocked = m_rt.state == MachineState.BLOCKED
@@ -153,6 +147,15 @@ class TelemetryGenerator:
                     machine_fault_active=fault_active,
                     machine_setup_active=setup_active,
                     completed_cycles=completed_signals,
+                    unit_starts=unit_starts,
+                    current_unit_id=(
+                        m_rt.current_unit.unit_id
+                        if m_rt.current_unit is not None and m_rt.config.emit_unit_id
+                        else None
+                    ),
+                    current_unit_started_ts=(
+                        m_rt.cycle_started_ts if m_rt.current_unit is not None else None
+                    ),
                 )
             )
         return samples

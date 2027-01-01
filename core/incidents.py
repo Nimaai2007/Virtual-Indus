@@ -379,6 +379,22 @@ class IncidentBuilder:
         self._incident_seq = 0
         self._active_keys: dict[tuple[IncidentTrigger, str], str] = {}
 
+    def restore(self, event_log: SqliteEventLog) -> None:
+        """Restore incident identity and active-condition indexes from durable records."""
+        self._active_keys.clear()
+        self._incident_seq = 0
+        for incident in event_log.list_incidents():
+            try:
+                self._incident_seq = max(
+                    self._incident_seq, int(incident.incident_id.rsplit("-", 1)[1])
+                )
+            except (IndexError, ValueError):
+                continue
+            if incident.status in (IncidentStatus.OPEN, IncidentStatus.ACKNOWLEDGED):
+                self._active_keys[(incident.trigger, incident.affected_machine_id)] = (
+                    incident.incident_id
+                )
+
     def _next_incident_id(self) -> str:
         self._incident_seq += 1
         return f"INC-{self._incident_seq:06d}"
@@ -404,10 +420,28 @@ class IncidentBuilder:
         bn = compute_bottleneck_response(twin, self._line_config, as_of_ts=eval_ts)
 
         opened_or_updated: list[IncidentRecord] = []
+        active_conditions: set[tuple[IncidentTrigger, str]] = set()
 
         # 1. Machine DOWN trigger.
         for m_snap in state.machines:
             if m_snap.state == MachineState.DOWN:
+                key = (IncidentTrigger.MACHINE_DOWN, m_snap.machine_id)
+                active_conditions.add(key)
+                machine_index = next(
+                    idx
+                    for idx, machine in enumerate(self._line_config.ordered_machines())
+                    if machine.id == m_snap.machine_id
+                )
+                upstream_blocked = [
+                    machine.machine_id
+                    for machine in state.machines[:machine_index]
+                    if machine.state == MachineState.BLOCKED
+                ]
+                blocked_summary = (
+                    f" Upstream machines blocked by this condition: {', '.join(upstream_blocked)}."
+                    if upstream_blocked
+                    else ""
+                )
                 inc = self._open_or_update(
                     twin=twin,
                     event_log=event_log,
@@ -415,7 +449,10 @@ class IncidentBuilder:
                     affected_machine_id=m_snap.machine_id,
                     ts=eval_ts,
                     title=f"{m_snap.machine_id} entered DOWN state",
-                    summary=f"Machine {m_snap.machine_id} is DOWN (observed state transition).",
+                    summary=(
+                        f"Machine {m_snap.machine_id} is DOWN (observed state transition)."
+                        f"{blocked_summary}"
+                    ),
                     include_exposure=False,
                     suggested_change=WhatIfChange(
                         machine_id=m_snap.machine_id, cycle_time_scale=0.9
@@ -436,7 +473,8 @@ class IncidentBuilder:
                 and mm.defect_count >= 2
                 and (mm.defect_count / mm.total_count) > defect_limit
             )
-            if exceeded or (already_open and mm.total_count > 0):
+            if exceeded:
+                active_conditions.add(key)
                 defect_rate = mm.defect_count / mm.total_count
                 existing_inc = (
                     event_log.get_incident(self._active_keys[key]) if already_open else None
@@ -465,8 +503,13 @@ class IncidentBuilder:
                 )
                 opened_or_updated.append(inc)
 
-        # 3. Bottleneck change trigger.
-        if bn.status == BottleneckStatus.VERDICT and bn.reported_bottleneck_machine_id is not None:
+        line_has_downed_machine = any(m.state == MachineState.DOWN for m in state.machines)
+        # A line-down incident already groups the downstream outage and its upstream effects.
+        if line_has_downed_machine and bn.status == BottleneckStatus.VERDICT:
+            self._last_reported_bottleneck = bn.reported_bottleneck_machine_id
+        elif (
+            bn.status == BottleneckStatus.VERDICT and bn.reported_bottleneck_machine_id is not None
+        ):
             if (
                 self._last_reported_bottleneck is not None
                 and bn.reported_bottleneck_machine_id != self._last_reported_bottleneck
@@ -495,11 +538,15 @@ class IncidentBuilder:
         for mm in metrics.rolling_5m.machines:
             if mm.oee is None or mm.planned_time_ms < 20_000:
                 continue
+            machine_state = next(m.state for m in state.machines if m.machine_id == mm.machine_id)
+            if machine_state in (MachineState.BLOCKED, MachineState.DOWN):
+                continue
             prev_peak = self._peak_rolling_oee.get(mm.machine_id)
             if prev_peak is None:
                 self._peak_rolling_oee[mm.machine_id] = mm.oee
             else:
                 if (prev_peak - mm.oee) >= drop_thresh:
+                    active_conditions.add((IncidentTrigger.SHARP_OEE_DROP, mm.machine_id))
                     inc = self._open_or_update(
                         twin=twin,
                         event_log=event_log,
@@ -519,6 +566,20 @@ class IncidentBuilder:
                     opened_or_updated.append(inc)
                 else:
                     self._peak_rolling_oee[mm.machine_id] = max(prev_peak, mm.oee)
+
+        for key, incident_id in list(self._active_keys.items()):
+            if key in active_conditions or key[0] == IncidentTrigger.BOTTLENECK_CHANGED:
+                continue
+            existing = event_log.get_incident(incident_id)
+            if existing is None:
+                self._active_keys.pop(key, None)
+                continue
+            resolved = existing.model_copy(
+                update={"status": IncidentStatus.RESOLVED, "updated_ts": eval_ts}
+            )
+            event_log.upsert_incident(resolved)
+            self._active_keys.pop(key, None)
+            opened_or_updated.append(resolved)
 
         return opened_or_updated
 

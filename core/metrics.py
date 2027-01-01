@@ -142,15 +142,23 @@ def compute_window_metrics(
                     else window_start_ts < ins.ts <= effective_end
                 )
             ]
-            defect_count = min(
-                total_count,
-                sum(1 for ins in inspections_in_win if ins.verdict == InspectionVerdict.DEFECT),
+            verdicts_by_unit = {ins.unit_id: ins.verdict for ins in inspections_in_win}
+            good_count = sum(
+                1
+                for cycle in cycles_in_win
+                if verdicts_by_unit.get(cycle.unit_id) == InspectionVerdict.OK
             )
-            good_count = max(0, total_count - defect_count)
+            defect_count = sum(
+                1
+                for cycle in cycles_in_win
+                if verdicts_by_unit.get(cycle.unit_id) == InspectionVerdict.DEFECT
+            )
+            uninspected_count = max(0, total_count - good_count - defect_count)
         else:
             # Per specification A3: non-inspection machines default to Quality = 1.0.
             defect_count = 0
             good_count = total_count
+            uninspected_count = 0
 
         run_time_ms = producing_ms
         all_unknown = planned_time_ms > 0 and unknown_ms >= planned_time_ms
@@ -181,6 +189,7 @@ def compute_window_metrics(
                 total_count=total_count,
                 good_count=good_count,
                 defect_count=defect_count,
+                uninspected_count=uninspected_count,
                 availability=availability,
                 performance=performance,
                 quality=quality,
@@ -210,7 +219,27 @@ def compute_window_metrics(
         )
     ]
     good_units_out = sum(
-        1 for c in last_cycles if twin.unit_verdicts.get(c.unit_id) != InspectionVerdict.DEFECT
+        1
+        for c in last_cycles
+        if (
+            twin.unit_verdicts.get(c.unit_id) == InspectionVerdict.OK
+            if last_machine.inspection_enabled
+            else twin.unit_verdicts.get(c.unit_id) != InspectionVerdict.DEFECT
+        )
+    )
+    inspected_unit_ids = {
+        ins.unit_id
+        for ins in twin.machines[last_machine.id].inspections
+        if (
+            window_start_ts <= ins.ts <= effective_end
+            if include_start
+            else window_start_ts < ins.ts <= effective_end
+        )
+    }
+    uninspected_units_out = (
+        sum(1 for cycle in last_cycles if cycle.unit_id not in inspected_unit_ids)
+        if last_machine.inspection_enabled
+        else 0
     )
     line_throughput_per_hour = (
         round((good_units_out * 3_600_000.0) / planned_time_ms, 4) if planned_time_ms > 0 else None
@@ -222,6 +251,7 @@ def compute_window_metrics(
         window_end_ts=effective_end,
         line_throughput_per_hour=line_throughput_per_hour,
         good_units_out=good_units_out,
+        uninspected_units_out=uninspected_units_out,
         machines=machine_metrics_list,
     )
 

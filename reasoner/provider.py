@@ -220,11 +220,10 @@ def build_provider_from_env() -> LLMProvider | None:
         return None
 
     if provider_name == "gemini":
-        base_url = os.environ.get(
-            "LLM_BASE_URL",
-            "https://generativelanguage.googleapis.com/v1beta",
+        base_url = os.environ.get("LLM_BASE_URL") or (
+            "https://generativelanguage.googleapis.com/v1beta"
         )
         return GeminiProvider(api_key=api_key, model=model, base_url=base_url)
 
-    base_url = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")
+    base_url = os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1"
     return OpenAICompatibleProvider(api_key=api_key, model=model, base_url=base_url)

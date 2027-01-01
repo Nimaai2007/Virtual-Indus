@@ -43,6 +43,7 @@ class BufferSnapshot(BaseContractModel):
     level: NonNegativeInt
     capacity: NonNegativeInt
     fill_ratio: UnitIntervalFloat
+    inconsistent: bool = False
 
 
 class UnitVisitRecord(BaseContractModel):

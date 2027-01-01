@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 
 import pytest
 
+import plant.service as plant_service
 from contracts import (
+    FaultInjectionSpec,
+    FaultType,
     MachineState,
     WhatIfChange,
     load_line_config,
     load_scenario_config,
 )
 from plant import DESInitialSnapshot, PlantSimulator, SerialLineDES
+from plant.telemetry import TelemetryGenerator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LINE_YAML = ROOT_DIR / "config" / "line.yaml"
@@ -55,6 +60,36 @@ def test_telemetry_never_exposes_cause_or_fault_labels() -> None:
             assert "cause" not in attrs
             assert "fault_id" not in attrs
             assert "fault_type" not in attrs
+
+
+def test_silent_inspection_sensor_never_gets_latent_defect_fallback() -> None:
+    line_cfg = load_line_config(LINE_YAML)
+    inspection_machine = next(m for m in line_cfg.machines if m.inspection_enabled)
+    inspection_signal = inspection_machine.inspection_signal
+    assert inspection_signal is not None
+    fault = FaultInjectionSpec(
+        fault_id="silent-inspection",
+        fault_type=FaultType.SENSOR_SILENT,
+        machine_id=inspection_machine.id,
+        signal=inspection_machine.inspection_signal,
+        start_offset_s=0,
+        duration_s=60,
+        description="Keep the inspection sensor silent.",
+    )
+    start_ts = 10_000_000
+    des = SerialLineDES(line_cfg, start_ts=start_ts, seed=31, faults=[fault])
+    telemetry = TelemetryGenerator(line_cfg, start_ts=start_ts, seed=31)
+    inspection_samples = []
+
+    for ts in range(start_ts, start_ts + 30_001, 500):
+        des.advance_to(ts)
+        samples = telemetry.sample_tick(des, ts, des.drain_new_cycles())
+        for sample in samples:
+            if sample.machine_id == inspection_machine.id:
+                inspection_samples.append(sample)
+
+    assert inspection_samples
+    assert all(sample.sensors.get(inspection_signal) is None for sample in inspection_samples)
 
 
 def test_des_supports_arbitrary_non_hardcoded_topology_and_whatif() -> None:
@@ -161,22 +196,19 @@ def test_s2_m2_pressure_drop_causes_downstream_m4_inspection_signal() -> None:
     }
     assert len(m2_exposed_units) >= 20
 
-    m4_cycles = [
-        sig
-        for tick in run.ticks
-        for s in tick
-        if s.machine_id == "M4"
-        for sig in s.completed_cycles
-    ]
+    inspection_signal = next(m for m in line_cfg.machines if m.id == "M4").inspection_signal
+    assert inspection_signal is not None
+    inspection_values_by_unit: dict[str, list[float]] = {}
+    for sample in (sample for tick in run.ticks for sample in tick if sample.machine_id == "M4"):
+        value = sample.sensors.get(inspection_signal)
+        if value is not None and sample.current_unit_id is not None:
+            inspection_values_by_unit.setdefault(sample.current_unit_id, []).append(value)
+    m4_readings = {unit_id: max(values) for unit_id, values in inspection_values_by_unit.items()}
     exposed_readings = [
-        c.inspection_signal_value
-        for c in m4_cycles
-        if c.unit_id in m2_exposed_units and c.inspection_signal_value is not None
+        value for unit_id, value in m4_readings.items() if unit_id in m2_exposed_units
     ]
     unexposed_readings = [
-        c.inspection_signal_value
-        for c in m4_cycles
-        if c.unit_id not in m2_exposed_units and c.inspection_signal_value is not None
+        value for unit_id, value in m4_readings.items() if unit_id not in m2_exposed_units
     ]
     assert len(exposed_readings) >= 20
     assert len(unexposed_readings) >= 20
@@ -256,3 +288,29 @@ def test_s7_outage_windows_recorded_while_plant_continues() -> None:
     assert len(outages["llm"]) == 1
     res = sim.run()
     assert res.des_result.total_units_out > 0
+
+
+def test_live_service_keeps_realtime_pacing_and_monotonic_unique_units() -> None:
+    line_cfg = load_line_config(LINE_YAML)
+    scenario = load_scenario_config(ROOT_DIR / "scenarios" / "s0_healthy.yaml")
+    sample = next(
+        sample
+        for _, samples in PlantSimulator(line_cfg, scenario).iter_ticks()
+        for sample in samples
+        if sample.completed_cycles
+    )
+
+    assert plant_service._live_tick_interval_s(scenario.tick_ms, speed=2.0) == (
+        scenario.tick_ms / 1000
+    )
+    next_start = plant_service._next_simulation_start(1_000_000, scenario.tick_ms)
+    assert next_start == 1_000_000 + scenario.tick_ms
+
+    first_payload = json.loads(plant_service._serialize_sample(sample, run_number=0))
+    second_payload = json.loads(plant_service._serialize_sample(sample, run_number=1))
+    first_ids = [cycle["unit_id"] for cycle in first_payload["completed_cycles"]]
+    second_ids = [cycle["unit_id"] for cycle in second_payload["completed_cycles"]]
+    assert first_ids and second_ids
+    assert set(first_ids).isdisjoint(second_ids)
+    assert all(unit_id.startswith("run-0-") for unit_id in first_ids)
+    assert all(unit_id.startswith("run-1-") for unit_id in second_ids)

@@ -17,6 +17,7 @@ from .metrics import compute_window_metrics
 from .twin import TwinState
 
 _ACTIVE_STATES = frozenset({MachineState.PRODUCING, MachineState.DOWN, MachineState.SETUP})
+_ACTIVE_PERIOD_TIE_TOLERANCE_MS = 1000
 
 
 def _state_at_time(intervals: list[tuple[int, int, MachineState]], ts: int) -> MachineState:
@@ -44,6 +45,7 @@ def compute_method_a(
             reason="empty_window",
         )
 
+    known_at_by_machine: dict[str, int] = {}
     for mid in machine_ids:
         eff_state, _, _ = twin.effective_machine_state(mid, window_end_ts)
         if eff_state == MachineState.UNKNOWN:
@@ -51,13 +53,25 @@ def compute_method_a(
                 status=BottleneckStatus.NO_VERDICT,
                 reason=f"machine_{mid}_unknown",
             )
+        known_times = [
+            segment.start_ts
+            for segment in twin.machines[mid].segments
+            if segment.state != MachineState.UNKNOWN
+        ]
+        if not known_times:
+            return BottleneckMethodAResult(
+                status=BottleneckStatus.NO_VERDICT,
+                reason=f"machine_{mid}_unknown",
+            )
+        known_at_by_machine[mid] = min(known_times)
 
     history_start = min(shift_origin_ts, window_start_ts)
+    all_known_ts = max(known_at_by_machine.values())
     intervals_by_m = {
         mid: twin.effective_intervals(mid, history_start, window_end_ts) for mid in machine_ids
     }
 
-    boundaries: set[int] = {history_start, window_start_ts, window_end_ts}
+    boundaries: set[int] = {history_start, window_start_ts, window_end_ts, all_known_ts}
     for ivs in intervals_by_m.values():
         for s, e, _ in ivs:
             boundaries.add(s)
@@ -65,6 +79,7 @@ def compute_method_a(
     sorted_pts = sorted(boundaries)
 
     active_since: dict[str, int | None] = {mid: None for mid in machine_ids}
+    longest_active_ms: dict[str, int] = {mid: 0 for mid in machine_ids}
     momentary_ms: dict[str, float] = {mid: 0.0 for mid in machine_ids}
     prev_winner: str | None = None
     shift_count = 0
@@ -77,10 +92,15 @@ def compute_method_a(
 
         for mid in machine_ids:
             st = _state_at_time(intervals_by_m[mid], t_a)
-            if st in _ACTIVE_STATES:
+            if t_a < all_known_ts:
+                active_since[mid] = None
+            elif st in _ACTIVE_STATES:
                 if active_since[mid] is None:
                     active_since[mid] = t_a
-            else:
+            elif active_since[mid] is not None:
+                start_ts = active_since[mid]
+                assert start_ts is not None
+                longest_active_ms[mid] = max(longest_active_ms[mid], t_a - start_ts)
                 active_since[mid] = None
 
         ov_s = max(t_a, window_start_ts)
@@ -108,10 +128,12 @@ def compute_method_a(
             prev_winner = sole_winner
 
     total_momentary = sum(momentary_ms.values())
-    active_durations_ms = {
-        mid: (window_end_ts - start_t) if (start_t := active_since[mid]) is not None else 0
-        for mid in machine_ids
-    }
+    active_durations_ms: dict[str, int] = {}
+    for mid in machine_ids:
+        start_ts = active_since[mid]
+        active_durations_ms[mid] = max(
+            longest_active_ms[mid], window_end_ts - start_ts if start_ts is not None else 0
+        )
     if total_momentary <= 0:
         return BottleneckMethodAResult(
             status=BottleneckStatus.NO_VERDICT,
@@ -136,28 +158,24 @@ def compute_method_a(
             shift_count=shift_count,
         )
 
-    # Advance downstream across contiguous ties (and blocked gaps), stopping before any
-    # starved gap where downstream stations only run on warm-up buffer inventory.
-    top_pair = max((momentary_ms[mid], active_durations_ms[mid]) for mid in machine_ids)
-    tied_indices = [
-        idx
-        for idx, mid in enumerate(machine_ids)
-        if abs(momentary_ms[mid] - top_pair[0]) <= 1e-6 and active_durations_ms[mid] == top_pair[1]
-    ]
-    chosen_idx = tied_indices[0]
-    for next_idx in tied_indices[1:]:
-        if next_idx == chosen_idx + 1:
-            chosen_idx = next_idx
-            continue
-        gap_mids = machine_ids[chosen_idx + 1 : next_idx]
-        gap_blocked = all(
-            any(st == MachineState.BLOCKED for _, _, st in intervals_by_m[gm]) for gm in gap_mids
+    longest_first = sorted(active_durations_ms.values(), reverse=True)
+    momentary_first = sorted(momentary_ms.values(), reverse=True)
+    if len(machine_ids) > 1 and (
+        longest_first[0] - longest_first[1] <= _ACTIVE_PERIOD_TIE_TOLERANCE_MS
+        or momentary_first[0] - momentary_first[1] <= _ACTIVE_PERIOD_TIE_TOLERANCE_MS
+    ):
+        return BottleneckMethodAResult(
+            status=BottleneckStatus.NO_VERDICT,
+            reason="near_equal_active_periods",
+            active_durations_ms=active_durations_ms,
+            momentary_shares=momentary_shares,
+            shift_count=shift_count,
         )
-        if gap_blocked:
-            chosen_idx = next_idx
-        else:
-            break
-    best_mid = machine_ids[chosen_idx]
+
+    best_mid = max(
+        machine_ids,
+        key=lambda mid: (momentary_ms[mid], active_durations_ms[mid]),
+    )
     return BottleneckMethodAResult(
         status=BottleneckStatus.VERDICT,
         bottleneck_machine_id=best_mid,
@@ -302,6 +320,38 @@ def compute_bottleneck_response(
     window_ms = line_config.core.rolling_window_ms
     persistence_ms = line_config.core.bottleneck_persistence_ms
 
+    cache_config = (
+        line_config.line_id,
+        tuple(m.id for m in line_config.ordered_machines()),
+        window_ms,
+        persistence_ms,
+        persistence_step_ms,
+    )
+    response_key = (
+        cache_config,
+        twin.last_applied_order_key,
+        twin.total_events_applied,
+        eval_ts,
+    )
+    cached_response = twin.bottleneck_response_cache
+    if cached_response is not None and cached_response[0] == response_key:
+        return cached_response[1]
+
+    if (
+        twin.bottleneck_cache_config != cache_config
+        or twin.bottleneck_cache_shift_start != shift_start
+    ):
+        twin.bottleneck_checkpoint_results.clear()
+        twin.bottleneck_persistence_states.clear()
+        twin.bottleneck_cache_base_ts = None
+        twin.bottleneck_cache_config = cache_config
+        twin.bottleneck_cache_shift_start = shift_start
+    if twin.bottleneck_cache_base_ts is not None and eval_ts < twin.bottleneck_cache_base_ts:
+        twin.bottleneck_checkpoint_results.clear()
+        twin.bottleneck_persistence_states.clear()
+        twin.bottleneck_cache_base_ts = None
+    twin.bottleneck_persistence_states.setdefault(shift_start, (None, None, None))
+
     if eval_ts <= shift_start:
         method_a = BottleneckMethodAResult(
             status=BottleneckStatus.NO_VERDICT, reason="insufficient_history"
@@ -309,7 +359,7 @@ def compute_bottleneck_response(
         method_b = BottleneckMethodBResult(
             status=BottleneckStatus.NO_VERDICT, reason="insufficient_history"
         )
-        return BottleneckResponse(
+        response = BottleneckResponse(
             as_of_ts=eval_ts,
             window_ms=window_ms,
             reported_bottleneck_machine_id=None,
@@ -320,74 +370,100 @@ def compute_bottleneck_response(
             method_b=method_b,
             provenance=ProvenanceTag.INFERENCE,
         )
+        twin.bottleneck_response_cache = (response_key, response)
+        return response
 
-    # Walk deterministic checkpoints from shift_start to eval_ts so persistence
-    # is purely a function of the ordered event log (replay == live).
-    checkpoints: list[int] = []
-    cur = shift_start + persistence_step_ms
-    while cur < eval_ts:
-        checkpoints.append(cur)
-        cur += persistence_step_ms
-    checkpoints.append(eval_ts)
-
-    reported: str | None = None
-    pending: str | None = None
-    pending_since: int | None = None
-
-    final_a: BottleneckMethodAResult | None = None
-    final_b: BottleneckMethodBResult | None = None
-
-    for cp in checkpoints:
-        win_start = max(shift_start, cp - window_ms)
-        res_a = compute_method_a(
-            twin,
-            line_config,
-            window_start_ts=win_start,
-            window_end_ts=cp,
-            shift_origin_ts=shift_start,
-        )
-        if cp == eval_ts:
-            final_a = res_a
-            final_b = compute_method_b(
+    def _checkpoint_result(cp: int) -> BottleneckMethodAResult:
+        result = twin.bottleneck_checkpoint_results.get(cp)
+        if result is None:
+            win_start = max(shift_start, cp - window_ms)
+            result = compute_method_a(
                 twin,
                 line_config,
                 window_start_ts=win_start,
                 window_end_ts=cp,
                 shift_origin_ts=shift_start,
             )
+            twin.bottleneck_checkpoint_results[cp] = result
+        return result
 
-        if res_a.status == BottleneckStatus.NO_VERDICT or res_a.bottleneck_machine_id is None:
-            reported = None
-            pending = None
-            pending_since = None
-            continue
-
-        candidate = res_a.bottleneck_machine_id
+    def _advance_persistence(
+        cp: int,
+        previous: tuple[str | None, str | None, int | None],
+        result: BottleneckMethodAResult,
+    ) -> tuple[str | None, str | None, int | None]:
+        reported, pending, pending_since = previous
+        if result.status == BottleneckStatus.NO_VERDICT or result.bottleneck_machine_id is None:
+            if result.reason == "near_equal_active_periods":
+                return reported, None, None
+            return None, None, None
+        candidate = result.bottleneck_machine_id
         if candidate == reported:
-            pending = None
-            pending_since = None
-        else:
-            if pending != candidate:
-                pending = candidate
-                pending_since = cp
-            elif pending_since is not None and (cp - pending_since) >= persistence_ms:
-                reported = candidate
-                pending = None
-                pending_since = None
+            return reported, None, None
+        if pending != candidate:
+            return reported, candidate, cp
+        if pending_since is not None and cp - pending_since >= persistence_ms:
+            return candidate, None, None
+        return reported, pending, pending_since
 
-    assert final_a is not None and final_b is not None
+    regular_checkpoint_count = (eval_ts - shift_start) // persistence_step_ms
+    start_index = (
+        (twin.bottleneck_cache_base_ts - shift_start) // persistence_step_ms + 1
+        if twin.bottleneck_cache_base_ts is not None
+        else 1
+    )
+    for index in range(start_index, regular_checkpoint_count + 1):
+        cp = shift_start + index * persistence_step_ms
+        if cp in twin.bottleneck_persistence_states:
+            continue
+        previous_cp = cp - persistence_step_ms
+        previous = twin.bottleneck_persistence_states.get(previous_cp)
+        if previous is None:
+            earlier = [
+                cached_cp for cached_cp in twin.bottleneck_persistence_states if cached_cp < cp
+            ]
+            previous = twin.bottleneck_persistence_states[max(earlier)]
+        twin.bottleneck_persistence_states[cp] = _advance_persistence(
+            cp, previous, _checkpoint_result(cp)
+        )
+
+    final_a: BottleneckMethodAResult
+    if eval_ts in twin.bottleneck_persistence_states:
+        reported, pending, pending_since = twin.bottleneck_persistence_states[eval_ts]
+        final_a = _checkpoint_result(eval_ts)
+    else:
+        final_a = _checkpoint_result(eval_ts)
+        previous_cp = max(twin.bottleneck_persistence_states)
+        reported, pending, pending_since = _advance_persistence(
+            eval_ts,
+            twin.bottleneck_persistence_states[previous_cp],
+            final_a,
+        )
+
+    win_start = max(shift_start, eval_ts - window_ms)
+    final_b = compute_method_b(
+        twin,
+        line_config,
+        window_start_ts=win_start,
+        window_end_ts=eval_ts,
+        shift_origin_ts=shift_start,
+    )
+
     if final_a.status == BottleneckStatus.VERDICT and final_b.status == BottleneckStatus.VERDICT:
         agreement: bool | None = final_a.bottleneck_machine_id == final_b.bottleneck_machine_id
     else:
         agreement = None
 
+    a_tied = final_a.reason == "near_equal_active_periods"
+    if a_tied:
+        reported = (
+            final_b.bottleneck_machine_id if final_b.status == BottleneckStatus.VERDICT else None
+        )
     overall_status = (
-        BottleneckStatus.VERDICT
-        if reported is not None and final_a.status == BottleneckStatus.VERDICT
-        else BottleneckStatus.NO_VERDICT
+        BottleneckStatus.VERDICT if reported is not None else BottleneckStatus.NO_VERDICT
     )
 
-    return BottleneckResponse(
+    response = BottleneckResponse(
         as_of_ts=eval_ts,
         window_ms=window_ms,
         reported_bottleneck_machine_id=reported,
@@ -400,3 +476,17 @@ def compute_bottleneck_response(
         method_b=final_b,
         provenance=ProvenanceTag.INFERENCE,
     )
+    regular_states = sorted(ts for ts in twin.bottleneck_persistence_states if ts > shift_start)
+    if len(regular_states) > 12_000:
+        base_ts = regular_states[-12_000]
+        base_state = twin.bottleneck_persistence_states[base_ts]
+        twin.bottleneck_persistence_states = {
+            ts: state for ts, state in twin.bottleneck_persistence_states.items() if ts >= base_ts
+        }
+        twin.bottleneck_persistence_states[base_ts] = base_state
+        twin.bottleneck_checkpoint_results = {
+            ts: result for ts, result in twin.bottleneck_checkpoint_results.items() if ts >= base_ts
+        }
+        twin.bottleneck_cache_base_ts = base_ts
+    twin.bottleneck_response_cache = (response_key, response)
+    return response

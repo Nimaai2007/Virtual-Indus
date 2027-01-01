@@ -51,6 +51,16 @@ class SqliteOutbox:
             );
             """
         )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rejected_messages (
+                rejection_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                received_at_ms INTEGER NOT NULL,
+                payload BLOB NOT NULL,
+                error TEXT NOT NULL
+            );
+            """
+        )
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_outbox_id ON outbox(id);")
 
     @property
@@ -102,6 +112,34 @@ class SqliteOutbox:
         with self._lock:
             row = self._conn.execute("SELECT COUNT(*) FROM outbox;").fetchone()
         return int(row[0]) if row else 0
+
+    def record_rejected_message(self, payload: bytes, error: str) -> None:
+        """Persist malformed raw telemetry for diagnosis without stopping the edge loop."""
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO rejected_messages (received_at_ms, payload, error)
+                VALUES (?, ?, ?);
+                """,
+                (int(time.time() * 1000), sqlite3.Binary(payload), error),
+            )
+
+    def list_rejected_messages(self) -> list[dict[str, str]]:
+        """Return rejected telemetry payloads in arrival order."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT payload, error FROM rejected_messages
+                ORDER BY rejection_id ASC;
+                """
+            ).fetchall()
+        return [
+            {
+                "payload": bytes(row[0]).decode("utf-8", errors="replace"),
+                "error": str(row[1]),
+            }
+            for row in rows
+        ]
 
     def peek_batch(self, limit: int = 100) -> list[OutboxRecord]:
         """Return the oldest unacknowledged events in insertion order."""

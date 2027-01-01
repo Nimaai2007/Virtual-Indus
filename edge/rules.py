@@ -140,9 +140,14 @@ class RuleEngine:
                 continue
 
             # Valid non-null sample arrived -> reset missing state.
+            was_missing = tracker.missing_active
             tracker.missing_since_ts = None
             tracker.missing_active = False
             tracker.last_valid_ts = ts
+            if was_missing:
+                quality_events.append(
+                    DataQualityPayload(signal=name, problem=DataQualityProblem.RECOVERED)
+                )
 
             # 2. Out-of-range check.
             if (
@@ -194,7 +199,7 @@ class RuleEngine:
         )
 
     def process_completed_cycle(
-        self, cycle: CompletedCycleSignal
+        self, cycle: CompletedCycleSignal, *, inspection_value: float | None = None
     ) -> tuple[AnomalyPayload | None, InspectionPayload | None]:
         """Check cycle delay against EWMA cycle baseline and run sensor-based inspection."""
         anomaly: AnomalyPayload | None = None
@@ -221,10 +226,10 @@ class RuleEngine:
         if (
             self._machine.inspection_enabled
             and self._machine.inspection_signal is not None
-            and cycle.inspection_signal_value is not None
+            and inspection_value is not None
         ):
             sig_cfg = self._trackers[self._machine.inspection_signal].config
-            val = cycle.inspection_signal_value
+            val = inspection_value
             th = sig_cfg.thresholds
             is_defect = val >= th.high_set or val <= th.low_set
             upper_span = max(1e-6, abs(th.high_set - sig_cfg.nominal))

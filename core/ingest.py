@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import heapq
 import json
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -39,6 +40,8 @@ from .incidents import IncidentBuilder, compare_exposure, trace_units
 from .metrics import compute_metrics_response
 from .twin import TwinState, replay_event_records
 from .whatif import run_what_if
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,7 @@ class CoreIngestService:
         self._on_incident_updated = on_incident_updated
         self._auto_incidents = auto_incidents
         self._incident_builder = IncidentBuilder(line_config)
+        self._incident_builder.restore(event_log)
         self._last_incident_eval_ts: int | None = None
         self._lock = threading.RLock()
 
@@ -128,6 +132,11 @@ class CoreIngestService:
     ) -> IngestResult:
         """Validate, append to SQLite WAL log, and apply respecting 2 s lateness."""
         validated = event if not isinstance(event, dict) else parse_event(event)
+        if validated.machine_id not in {machine.id for machine in self._line_config.machines}:
+            raise ValueError(
+                f"Unknown machine_id {validated.machine_id!r} for line "
+                f"{self._line_config.line_id!r}."
+            )
         with self._lock:
             inserted = self._log.append(validated, ingest_ts=ingest_ts)
             if not inserted:
@@ -428,11 +437,13 @@ class MqttCoreSubscriber:
         port: int = 1883,
         client_id: str | None = None,
         flush_on_receive: bool = False,
+        on_message_processed: Callable[[float], None] | None = None,
     ) -> None:
         self._ingest = ingest_service
         self._host = host
         self._port = port
         self._flush_on_receive = flush_on_receive
+        self._on_message_processed = on_message_processed
         line_id = ingest_service.line_config.line_id
         self._topic = line_events_wildcard_topic(line_id)
         self._client = mqtt.Client(
@@ -444,12 +455,22 @@ class MqttCoreSubscriber:
         )
         self._client.reconnect_delay_set(min_delay=1, max_delay=5)
         self._client.on_connect = self._on_connect
+        self._client.on_disconnect = self._on_disconnect
         self._client.on_message = self._on_message
         self._connected = False
 
     @property
     def connected(self) -> bool:
         return self._connected
+
+    @property
+    def thread_alive(self) -> bool:
+        thread = self._client._thread
+        return thread is not None and thread.is_alive()
+
+    @property
+    def healthy(self) -> bool:
+        return self.connected and self.thread_alive
 
     def start(self) -> None:
         self._client.connect_async(self._host, self._port, keepalive=30)
@@ -473,6 +494,17 @@ class MqttCoreSubscriber:
             self._connected = True
             client.subscribe(self._topic, qos=1)
 
+    def _on_disconnect(
+        self,
+        client: mqtt.Client,
+        userdata: Any,
+        disconnect_flags: mqtt.DisconnectFlags,
+        reason_code: ReasonCode,
+        properties: Properties | None,
+    ) -> None:
+        del client, userdata, disconnect_flags, reason_code, properties
+        self._connected = False
+
     def _on_message(
         self,
         client: mqtt.Client,
@@ -481,4 +513,17 @@ class MqttCoreSubscriber:
     ) -> None:
         del client, userdata
         now_ms = int(time.time() * 1000)
-        self._ingest.ingest_raw_json(msg.payload, ingest_ts=now_ms, flush=self._flush_on_receive)
+        started = time.perf_counter()
+        try:
+            self._ingest.ingest_raw_json(
+                msg.payload, ingest_ts=now_ms, flush=self._flush_on_receive
+            )
+        except Exception as exc:
+            logger.exception("Rejected MQTT event payload")
+            try:
+                self._ingest.event_log.record_rejected_message(bytes(msg.payload), str(exc))
+            except Exception:
+                logger.exception("Failed to persist rejected MQTT event payload")
+        finally:
+            if self._on_message_processed is not None:
+                self._on_message_processed((time.perf_counter() - started) * 1000.0)

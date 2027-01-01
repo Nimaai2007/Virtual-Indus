@@ -23,6 +23,11 @@
           "title": "Fill Ratio",
           "type": "number"
         },
+        "inconsistent": {
+          "default": false,
+          "title": "Inconsistent",
+          "type": "boolean"
+        },
         "level": {
           "minimum": 0,
           "title": "Level",

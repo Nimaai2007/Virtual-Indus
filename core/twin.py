@@ -8,6 +8,8 @@ from typing import Any
 
 from contracts import (
     AnomalyEvent,
+    BottleneckMethodAResult,
+    BottleneckResponse,
     BufferSnapshot,
     ClockSkewAlert,
     CycleCompleteEvent,
@@ -24,10 +26,14 @@ from contracts import (
     MachineState,
     ProvenanceTag,
     StateChangeEvent,
+    UnitStartedEvent,
     UnitVisitRecord,
 )
 
 from .event_log import OrderKey, StoredEventRecord
+
+_MAX_TWIN_HISTORY_RECORDS = 100_000
+_MAX_RECENT_EVENT_IDS = 100_000
 
 
 @dataclass
@@ -93,6 +99,9 @@ class MachineTwinTrack:
     clock_skew_flagged: bool = False
     units_in_count: int = 0
     units_out_count: int = 0
+    pending_output_units: deque[str] = field(default_factory=deque)
+    active_unit_id: str | None = None
+    active_unit_inferred: bool = False
     segments: list[StateSegment] = field(default_factory=list)
     heartbeat_timestamps: list[int] = field(default_factory=list)
     cycles: list[CycleRecord] = field(default_factory=list)
@@ -131,7 +140,7 @@ class TwinState:
 
         for buf_cfg in self._ordered_buffers:
             initial_fifo = deque(
-                f"U-INF-INIT-{buf_cfg.id}-{k + 1:02d}" for k in range(buf_cfg.initial_level)
+                f"U-INIT-{buf_cfg.id}-{k + 1:02d}" for k in range(buf_cfg.initial_level)
             )
             b_track = BufferTwinTrack(
                 buffer_id=buf_cfg.id,
@@ -149,7 +158,7 @@ class TwinState:
         self.unit_verdicts: dict[str, InspectionVerdict] = {}
         self.clock_skew_alerts: list[ClockSkewAlert] = []
         self.seen_event_ids: set[str] = set()
-        self.events_by_id: dict[str, LineEvent] = {}
+        self._recent_event_ids: deque[str] = deque()
 
         self.first_event_ts: int | None = None
         self.last_event_ts: int | None = None
@@ -158,6 +167,15 @@ class TwinState:
         self.total_events_applied: int = 0
         self._seen_sources: set[DataSource] = set()
         self._inferred_seq: int = 0
+        self._last_history_prune_ts: int | None = None
+        self.bottleneck_cache_config: tuple[Any, ...] | None = None
+        self.bottleneck_cache_shift_start: int | None = None
+        self.bottleneck_cache_base_ts: int | None = None
+        self.bottleneck_checkpoint_results: dict[int, BottleneckMethodAResult] = {}
+        self.bottleneck_persistence_states: dict[
+            int, tuple[str | None, str | None, int | None]
+        ] = {}
+        self.bottleneck_response_cache: tuple[tuple[Any, ...], BottleneckResponse] | None = None
 
     @property
     def line_config(self) -> LineConfig:
@@ -177,8 +195,27 @@ class TwinState:
                 f"Unknown machine_id {event.machine_id!r} for line {self._line_config.line_id!r}."
             )
 
+        if self.first_event_ts is not None and event.ts < self.first_event_ts:
+            self.bottleneck_checkpoint_results.clear()
+            self.bottleneck_persistence_states.clear()
+            self.bottleneck_cache_shift_start = None
+            self.bottleneck_cache_base_ts = None
+        elif (
+            self.bottleneck_cache_base_ts is not None and event.ts <= self.bottleneck_cache_base_ts
+        ):
+            self.bottleneck_checkpoint_results.clear()
+            self.bottleneck_persistence_states.clear()
+            self.bottleneck_cache_base_ts = None
+        else:
+            for checkpoint in [ts for ts in self.bottleneck_checkpoint_results if ts >= event.ts]:
+                self.bottleneck_checkpoint_results.pop(checkpoint, None)
+                self.bottleneck_persistence_states.pop(checkpoint, None)
+        self.bottleneck_response_cache = None
+
         self.seen_event_ids.add(event.event_id)
-        self.events_by_id[event.event_id] = event
+        self._recent_event_ids.append(event.event_id)
+        if len(self._recent_event_ids) > _MAX_RECENT_EVENT_IDS:
+            self.seen_event_ids.discard(self._recent_event_ids.popleft())
         self.total_events_applied += 1
         self.last_applied_event_id = event.event_id
         self.last_applied_order_key = (event.ts, event.machine_id, event.seq)
@@ -217,6 +254,8 @@ class TwinState:
             self._apply_state_change(track, event)
         elif isinstance(event, HeartbeatEvent):
             self._apply_heartbeat(track, event)
+        elif isinstance(event, UnitStartedEvent):
+            self._apply_unit_started(track, event)
         elif isinstance(event, CycleCompleteEvent):
             self._apply_cycle_complete(track, event)
         elif isinstance(event, InspectionEvent):
@@ -225,6 +264,43 @@ class TwinState:
             self._apply_anomaly(track, event)
         elif isinstance(event, DataQualityEvent):
             self._apply_data_quality(track, event)
+
+        if (
+            self._last_history_prune_ts is None
+            or (self.last_event_ts or event.ts) - self._last_history_prune_ts >= 10_000
+        ):
+            self._prune_histories()
+
+    def _prune_histories(self) -> None:
+        """Apply hard bounds to retained twin history; the SQLite log remains authoritative."""
+        for track in self.machines.values():
+            for history in (
+                track.segments,
+                track.heartbeat_timestamps,
+                track.cycles,
+                track.inspections,
+                track.anomalies,
+                track.state_change_events,
+            ):
+                if len(history) > _MAX_TWIN_HISTORY_RECORDS:
+                    del history[: len(history) - _MAX_TWIN_HISTORY_RECORDS]
+
+        if len(self.unit_visits) > _MAX_TWIN_HISTORY_RECORDS:
+            del self.unit_visits[: len(self.unit_visits) - _MAX_TWIN_HISTORY_RECORDS]
+        retained_units = {visit.unit_id for visit in self.unit_visits}
+        retained_units.update(
+            track.active_unit_id
+            for track in self.machines.values()
+            if track.active_unit_id is not None
+        )
+        self.unit_verdicts = {
+            unit_id: verdict
+            for unit_id, verdict in self.unit_verdicts.items()
+            if unit_id in retained_units
+        }
+        if len(self.clock_skew_alerts) > 1000:
+            del self.clock_skew_alerts[:-1000]
+        self._last_history_prune_ts = self.last_event_ts
 
     def _record_segment(self, track: MachineTwinTrack, ts: int, state: MachineState) -> None:
         if track.segments and track.segments[-1].state == state:
@@ -237,11 +313,6 @@ class TwinState:
         track.state_since_ts = ts
 
     def _apply_state_change(self, track: MachineTwinTrack, event: StateChangeEvent) -> None:
-        # Clear sensor_missing flag when machine leaves UNKNOWN.
-        if event.payload.to != MachineState.UNKNOWN:
-            for sig, prob in list(track.active_data_quality.items()):
-                if prob == DataQualityProblem.MISSING:
-                    track.active_data_quality.pop(sig, None)
         track.state_change_events.append((event.ts, event.event_id))
         self._record_segment(track, event.ts, event.payload.to)
 
@@ -255,34 +326,64 @@ class TwinState:
             # Recovering from an earlier heartbeat-timeout gap if heartbeat reports active state.
             self._record_segment(track, event.ts, event.payload.state)
 
-    def _apply_cycle_complete(self, track: MachineTwinTrack, event: CycleCompleteEvent) -> None:
-        payload = event.payload
-        inferred = payload.unit_id is None
-        if payload.unit_id is not None:
-            unit_id = payload.unit_id
-            # Maintain FIFO buffer mirror in case a downstream station lacks an ID reader.
-            up_buf = self._buffer_by_downstream.get(track.machine_id)
-            if up_buf is not None and up_buf.fifo_units:
-                if unit_id in up_buf.fifo_units:
-                    up_buf.fifo_units.remove(unit_id)
-                else:
-                    up_buf.fifo_units.popleft()
-            down_buf = self._buffer_by_upstream.get(track.machine_id)
-            if down_buf is not None:
-                down_buf.fifo_units.append(unit_id)
-        else:
-            up_buf = self._buffer_by_downstream.get(track.machine_id)
+    def _resolve_started_unit(
+        self, track: MachineTwinTrack, unit_id: str | None
+    ) -> tuple[str, bool]:
+        inferred = unit_id is None
+        up_buf = self._buffer_by_downstream.get(track.machine_id)
+        if unit_id is None:
             if up_buf is not None and up_buf.fifo_units:
                 unit_id = up_buf.fifo_units.popleft()
+                self._release_pending_output(up_buf)
             else:
                 self._inferred_seq += 1
                 unit_id = f"U-INF-{self._line_config.line_id}-{self._inferred_seq:06d}"
-            down_buf = self._buffer_by_upstream.get(track.machine_id)
-            if down_buf is not None:
-                down_buf.fifo_units.append(unit_id)
+        elif up_buf is not None and up_buf.fifo_units and unit_id in up_buf.fifo_units:
+            up_buf.fifo_units.remove(unit_id)
+            self._release_pending_output(up_buf)
+        return unit_id, inferred
 
+    def _release_pending_output(self, buffer_track: BufferTwinTrack) -> None:
+        upstream = self.machines[buffer_track.upstream_machine_id]
+        if upstream.pending_output_units and len(buffer_track.fifo_units) < buffer_track.capacity:
+            unit_id = upstream.pending_output_units.popleft()
+            buffer_track.fifo_units.append(unit_id)
+            upstream.units_out_count += 1
+
+    def _apply_unit_started(self, track: MachineTwinTrack, event: UnitStartedEvent) -> None:
+        unit_id, inferred = self._resolve_started_unit(track, event.payload.unit_id)
         track.units_in_count += 1
-        track.units_out_count += 1
+        track.active_unit_id = unit_id
+        track.active_unit_inferred = inferred
+        self.unit_visits.append(
+            UnitVisitRecord(
+                unit_id=unit_id,
+                machine_id=track.machine_id,
+                in_ts=event.payload.started_ts,
+                inferred=inferred,
+                verdict=self.unit_verdicts.get(unit_id),
+            )
+        )
+
+    def _apply_cycle_complete(self, track: MachineTwinTrack, event: CycleCompleteEvent) -> None:
+        payload = event.payload
+        if track.active_unit_id is None:
+            unit_id, inferred = self._resolve_started_unit(track, payload.unit_id)
+            track.units_in_count += 1
+            self.unit_visits.append(
+                UnitVisitRecord(
+                    unit_id=unit_id,
+                    machine_id=track.machine_id,
+                    in_ts=payload.started_ts,
+                    inferred=inferred,
+                    verdict=self.unit_verdicts.get(unit_id),
+                )
+            )
+        else:
+            unit_id = track.active_unit_id
+            inferred = track.active_unit_inferred
+        track.active_unit_id = None
+        track.active_unit_inferred = False
         track.cycles.append(
             CycleRecord(
                 unit_id=unit_id,
@@ -294,16 +395,23 @@ class TwinState:
                 inferred_unit=inferred,
             )
         )
-        self.unit_visits.append(
-            UnitVisitRecord(
-                unit_id=unit_id,
-                machine_id=track.machine_id,
-                in_ts=payload.started_ts,
-                out_ts=payload.ended_ts,
-                inferred=inferred,
-                verdict=self.unit_verdicts.get(unit_id),
-            )
-        )
+        out_buf = self._buffer_by_upstream.get(track.machine_id)
+        if out_buf is None:
+            track.units_out_count += 1
+        elif len(out_buf.fifo_units) < out_buf.capacity:
+            out_buf.fifo_units.append(unit_id)
+            track.units_out_count += 1
+        else:
+            track.pending_output_units.append(unit_id)
+        for idx in range(len(self.unit_visits) - 1, -1, -1):
+            visit = self.unit_visits[idx]
+            if (
+                visit.unit_id == unit_id
+                and visit.machine_id == track.machine_id
+                and visit.out_ts is None
+            ):
+                self.unit_visits[idx] = visit.model_copy(update={"out_ts": payload.ended_ts})
+                break
 
     def _apply_inspection(self, track: MachineTwinTrack, event: InspectionEvent) -> None:
         payload = event.payload
@@ -354,7 +462,11 @@ class TwinState:
         )
 
     def _apply_data_quality(self, track: MachineTwinTrack, event: DataQualityEvent) -> None:
-        track.active_data_quality[event.payload.signal] = event.payload.problem
+        if event.payload.problem == DataQualityProblem.RECOVERED:
+            if track.active_data_quality.get(event.payload.signal) == DataQualityProblem.MISSING:
+                track.active_data_quality.pop(event.payload.signal)
+        else:
+            track.active_data_quality[event.payload.signal] = event.payload.problem
 
     def effective_intervals(
         self,
@@ -483,11 +595,14 @@ class TwinState:
 
         return track.state, False, None
 
-    def buffer_level(self, buffer_track: BufferTwinTrack) -> int:
-        """Compute buffer level = initial_level + units_out[i] - units_in[i+1], clamped."""
+    def _raw_buffer_level(self, buffer_track: BufferTwinTrack) -> int:
         up = self.machines[buffer_track.upstream_machine_id]
         down = self.machines[buffer_track.downstream_machine_id]
-        raw = buffer_track.initial_level + up.units_out_count - down.units_in_count
+        return buffer_track.initial_level + up.units_out_count - down.units_in_count
+
+    def buffer_level(self, buffer_track: BufferTwinTrack) -> int:
+        """Return a displayable bounded buffer level; inconsistency is exposed separately."""
+        raw = self._raw_buffer_level(buffer_track)
         return max(0, min(buffer_track.capacity, raw))
 
     def build_line_state_response(self, *, as_of_ts: int | None = None) -> LineStateResponse:
@@ -511,7 +626,7 @@ class TwinState:
                     last_event_ts=track.last_event_ts,
                     last_heartbeat_ts=track.last_heartbeat_ts,
                     state_since_ts=track.state_since_ts,
-                    current_unit_id=(track.cycles[-1].unit_id if track.cycles else None),
+                    current_unit_id=track.active_unit_id,
                     outbox_depth=track.outbox_depth,
                     data_quality_issues=dq_list,
                     stale=stale,
@@ -532,6 +647,10 @@ class TwinState:
                     level=lvl,
                     capacity=buf.capacity,
                     fill_ratio=round(lvl / buf.capacity, 4),
+                    inconsistent=(
+                        not 0 <= self._raw_buffer_level(buf) <= buf.capacity
+                        or len(self.machines[buf.upstream_machine_id].pending_output_units) > 1
+                    ),
                 )
             )
 
@@ -585,6 +704,9 @@ class TwinState:
                     "clock_skew_flagged": t.clock_skew_flagged,
                     "units_in_count": t.units_in_count,
                     "units_out_count": t.units_out_count,
+                    "pending_output_units": list(t.pending_output_units),
+                    "active_unit_id": t.active_unit_id,
+                    "active_unit_inferred": t.active_unit_inferred,
                     "segments": [[s.start_ts, s.state.value] for s in t.segments],
                     "heartbeat_timestamps": list(t.heartbeat_timestamps),
                     "cycles": [
@@ -649,7 +771,8 @@ class TwinState:
         state.clock_skew_alerts = [
             ClockSkewAlert.model_validate(item) for item in data["clock_skew_alerts"]
         ]
-        state.seen_event_ids = {str(eid) for eid in data["event_ids"]}
+        state._recent_event_ids = deque(str(eid) for eid in data["event_ids"])
+        state.seen_event_ids = set(state._recent_event_ids)
 
         for buf in state.buffers:
             buf.fifo_units = deque(data["buffers"][buf.buffer_id])
@@ -668,6 +791,9 @@ class TwinState:
             t.clock_skew_flagged = bool(m_data["clock_skew_flagged"])
             t.units_in_count = int(m_data["units_in_count"])
             t.units_out_count = int(m_data["units_out_count"])
+            t.pending_output_units = deque(m_data.get("pending_output_units", []))
+            t.active_unit_id = m_data.get("active_unit_id")
+            t.active_unit_inferred = bool(m_data.get("active_unit_inferred", False))
             t.segments = [
                 StateSegment(start_ts=int(s[0]), state=MachineState(s[1]))
                 for s in m_data["segments"]

@@ -36,7 +36,7 @@ from edge import (
     StateEvaluationInput,
 )
 from plant import PlantSimulator
-from plant.telemetry import CompletedCycleSignal
+from plant.telemetry import CompletedCycleSignal, PlantTelemetrySample
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LINE_YAML = ROOT_DIR / "config" / "line.yaml"
@@ -327,6 +327,94 @@ def test_threshold_hysteresis_debounce_and_data_quality_rules() -> None:
     assert "motor_temp_high" in cyc_anom.co_occurring
 
 
+def test_edge_aggregates_observed_inspection_samples_and_leaves_silent_units_uninspected(
+    tmp_path: Path,
+) -> None:
+    line_cfg = load_line_config(LINE_YAML)
+    machine = next(m for m in line_cfg.machines if m.inspection_enabled)
+    assert machine.inspection_signal is not None
+    signal = machine.inspection_signal
+    thresholds = next(s.thresholds for s in machine.sensors if s.name == signal)
+    high_reading = thresholds.high_set + 0.1
+    outbox = SqliteOutbox(tmp_path / "edge_inspection_samples.db")
+    agent = EdgeAgent(
+        machine_id=machine.id,
+        line_config=line_cfg,
+        outbox=outbox,
+        boot_id="inspection-samples",
+        enable_iforest=False,
+    )
+
+    for ts in (1000, 1500):
+        agent.process_sample(
+            PlantTelemetrySample(
+                machine_id=machine.id,
+                ts=ts,
+                data_source="simulated",
+                sensors={signal: high_reading},
+                infeed_part_present=True,
+                outfeed_blocked=False,
+                machine_fault_active=False,
+                machine_setup_active=False,
+                current_unit_id="U-OBSERVED",
+                current_unit_started_ts=1000,
+            )
+        )
+    result = agent.process_sample(
+        PlantTelemetrySample(
+            machine_id=machine.id,
+            ts=2000,
+            data_source="simulated",
+            sensors={signal: None},
+            infeed_part_present=True,
+            outfeed_blocked=False,
+            machine_fault_active=False,
+            machine_setup_active=False,
+            completed_cycles=[
+                CompletedCycleSignal(
+                    machine_id=machine.id,
+                    unit_id="U-OBSERVED",
+                    started_ts=1000,
+                    ended_ts=2000,
+                    cycle_ms=1000,
+                    ideal_ms=machine.ideal_cycle_ms,
+                )
+            ],
+            current_unit_id="U-SILENT",
+            current_unit_started_ts=2000,
+        )
+    )
+    inspections = [event for event in result if isinstance(event, InspectionEvent)]
+    assert len(inspections) == 1
+    assert inspections[0].payload.unit_id == "U-OBSERVED"
+    assert inspections[0].payload.verdict == InspectionVerdict.DEFECT
+
+    silent_result = agent.process_sample(
+        PlantTelemetrySample(
+            machine_id=machine.id,
+            ts=3000,
+            data_source="simulated",
+            sensors={signal: None},
+            infeed_part_present=True,
+            outfeed_blocked=False,
+            machine_fault_active=False,
+            machine_setup_active=False,
+            completed_cycles=[
+                CompletedCycleSignal(
+                    machine_id=machine.id,
+                    unit_id="U-SILENT",
+                    started_ts=2000,
+                    ended_ts=3000,
+                    cycle_ms=1000,
+                    ideal_ms=machine.ideal_cycle_ms,
+                )
+            ],
+        )
+    )
+    assert not any(isinstance(event, InspectionEvent) for event in silent_result)
+    outbox.close()
+
+
 def test_s0_healthy_has_zero_false_alarms_and_1s_heartbeats(tmp_path: Path) -> None:
     line_cfg = load_line_config(LINE_YAML)
     events_by_m = _run_agents_over_scenario(
@@ -397,7 +485,14 @@ def test_s2_s3_s4_edge_agents_emit_expected_domain_events(tmp_path: Path) -> Non
         "vibration_mms",
         "spindle_current_a",
     }
-    assert all(d.payload.problem == DataQualityProblem.MISSING for d in m3_dq)
+    assert all(
+        any(
+            event.payload.problem == DataQualityProblem.MISSING
+            for event in m3_dq
+            if event.payload.signal == signal
+        )
+        for signal in ("motor_temp_c", "pressure_bar", "vibration_mms", "spindle_current_a")
+    )
     assert any(
         isinstance(e, StateChangeEvent) and e.payload.to == MachineState.UNKNOWN
         for e in s3_events["M3"]
@@ -532,3 +627,70 @@ def test_nothing_is_lost_across_broker_restart_and_agent_reboot(tmp_path: Path) 
         publisher.stop()
         outbox.close()
         broker.stop()
+
+
+def test_malformed_plant_message_is_stored_and_does_not_kill_edge_processing(
+    tmp_path: Path,
+) -> None:
+    from edge.runner import decode_plant_sample_or_reject
+
+    outbox = SqliteOutbox(tmp_path / "malformed_edge.db")
+    try:
+        sample = decode_plant_sample_or_reject(b"{not json", outbox=outbox)
+        assert sample is None
+        rejected = outbox.list_rejected_messages()
+        assert len(rejected) == 1
+        assert rejected[0]["payload"] == "{not json"
+    finally:
+        outbox.close()
+
+
+def test_heartbeats_resume_when_sample_time_moves_backwards(tmp_path: Path) -> None:
+    line_cfg = load_line_config(LINE_YAML)
+    outbox = SqliteOutbox(tmp_path / "backwards_time.db")
+    agent = EdgeAgent(
+        machine_id="M1",
+        line_config=line_cfg,
+        outbox=outbox,
+        enable_iforest=False,
+    )
+    try:
+        emitted_hb: list[HeartbeatEvent] = []
+        for ts in (10_000, 1_000, 2_000):
+            emitted_hb.extend(
+                event
+                for event in agent.process_sample(
+                    PlantTelemetrySample(
+                        machine_id="M1",
+                        ts=ts,
+                        data_source="simulated",
+                        sensors={},
+                        infeed_part_present=True,
+                        outfeed_blocked=False,
+                        machine_fault_active=False,
+                        machine_setup_active=False,
+                    )
+                )
+                if isinstance(event, HeartbeatEvent)
+            )
+        assert [event.ts for event in emitted_hb] == [10_000, 1_000, 2_000]
+    finally:
+        outbox.close()
+
+
+def test_rule_engine_emits_sensor_recovery_when_reading_returns() -> None:
+    line_cfg = load_line_config(LINE_YAML)
+    machine = next(machine for machine in line_cfg.machines if machine.id == "M1")
+    rules = RuleEngine(machine, line_cfg.edge)
+    rules.process_sensors(0, {"motor_temp_c": None})
+    missing = rules.process_sensors(10_000, {"motor_temp_c": None})
+    assert any(
+        event.signal == "motor_temp_c" and event.problem.value == "missing"
+        for event in missing.data_quality
+    )
+
+    recovered = rules.process_sensors(11_000, {"motor_temp_c": 56.0})
+    assert any(
+        event.signal == "motor_temp_c" and event.problem.value == "recovered"
+        for event in recovered.data_quality
+    )
