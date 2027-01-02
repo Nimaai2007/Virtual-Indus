@@ -1,13 +1,20 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { resolveApiBase, streamWebSocketUrl } from "./api";
+import { useTwinStore } from "./store/useTwinStore";
 import type {
   BottleneckResponse,
   IncidentListResponse,
   LineStateResponse,
   MetricsResponse,
 } from "./types/contracts";
+
+vi.mock("./three/FloorCanvas", () => ({
+  default: ({ fallback }: { fallback: React.ReactNode }) => (
+    <div data-testid="mock-three-canvas">{fallback}</div>
+  ),
+}));
 
 class FakeWebSocket {
   onopen: (() => void) | null = null;
@@ -17,6 +24,11 @@ class FakeWebSocket {
 }
 
 describe("Virtual-Indus Dashboard", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "#live-floor");
+    useTwinStore.getState().resetForTests();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -168,13 +180,20 @@ describe("Virtual-Indus Dashboard", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("machine-card-M5")).toHaveTextContent("DOWN");
+      expect(screen.getAllByTestId("machine-card-M5")[0]).toHaveTextContent("DOWN");
     });
-    expect(screen.getByTestId("machine-card-M4")).toHaveTextContent("BLOCKED");
-    expect(screen.getByTestId("buffer-card-B4")).toHaveTextContent("6/6");
+    expect(screen.getAllByTestId("machine-card-M4")[0]).toHaveTextContent("BLOCKED");
+    expect(screen.getAllByTestId("buffer-card-B4")[0]).toHaveTextContent("6/6");
     expect(screen.getByText("Methods Agree")).toBeInTheDocument();
-    expect(screen.getByText("38.0%")).toBeInTheDocument();
 
+    // Open Performance tab to inspect OEE 38.0%
+    fireEvent.click(screen.getByTestId("nav-tab-performance"));
+    await waitFor(() => {
+      expect(screen.getByText("38.0%")).toBeInTheDocument();
+    });
+
+    // Open Incidents tab to approve recommendation
+    fireEvent.click(screen.getByTestId("nav-tab-incidents"));
     fireEvent.change(screen.getByPlaceholderText("Operator note (optional)"), {
       target: { value: "Dispatching tech" },
     });
@@ -184,6 +203,8 @@ describe("Virtual-Indus Dashboard", () => {
       expect(screen.getByText(/Recorded:/)).toHaveTextContent("APPROVE");
     });
 
+    // Open Ask the twin drawer from any tab
+    fireEvent.click(screen.getByRole("button", { name: "Ask the twin" }));
     fireEvent.change(
       screen.getByPlaceholderText("Ask a question about line state, bottleneck, or incidents..."),
       { target: { value: "Why did M4 block?" } }
@@ -282,7 +303,9 @@ describe("Virtual-Indus Dashboard", () => {
     await waitFor(() => {
       expect(screen.getByText(/Missing \/ Stale Telemetry Warning:/)).toBeInTheDocument();
     });
-    expect(screen.getByTestId("machine-card-M3")).toHaveTextContent("UNKNOWN");
+    expect(screen.getAllByTestId("machine-card-M3")[0]).toHaveTextContent("UNKNOWN");
+
+    fireEvent.click(screen.getByTestId("nav-tab-incidents"));
     expect(screen.getByText("No incidents reported by API.")).toBeInTheDocument();
   });
 
@@ -381,7 +404,7 @@ describe("Virtual-Indus Dashboard", () => {
         await vi.advanceTimersByTimeAsync(2000);
       });
       expect(screen.queryByText("Waking up the server…")).not.toBeInTheDocument();
-      expect(screen.getByTestId("machine-card-M1")).toHaveTextContent("PRODUCING");
+      expect(screen.getAllByTestId("machine-card-M1")[0]).toHaveTextContent("PRODUCING");
 
       expect(healthCalls).toBe(0);
       await act(async () => {
