@@ -33,8 +33,8 @@ from contracts import (
 from .event_log import OrderKey, StoredEventRecord
 
 _MAX_TWIN_HISTORY_RECORDS = 20_000
-_MAX_RECENT_EVENT_IDS = 25_000
-_DEFAULT_RETENTION_MS = 900_000
+_MAX_RECENT_EVENT_IDS = 10_000
+_DEFAULT_RETENTION_MS = 420_000
 _COMPACTION_STEP_MS = 60_000
 _MAX_SEGMENTS_BEFORE_COLLAPSE = 2_000
 
@@ -1029,10 +1029,29 @@ class TwinState:
             "archived_planned_break_ms": self.archived_planned_break_ms,
             "archived_good_units_out": self.archived_good_units_out,
             "archived_uninspected_units_out": self.archived_uninspected_units_out,
-            "event_ids": sorted(self.seen_event_ids),
+            "event_ids": list(self._recent_event_ids),
             "unit_verdicts": {k: v.value for k, v in self.unit_verdicts.items()},
-            "unit_visits": [v.model_dump(mode="json") for v in self.unit_visits],
-            "clock_skew_alerts": [a.model_dump(mode="json") for a in self.clock_skew_alerts],
+            "unit_visits": [
+                {
+                    "unit_id": v.unit_id,
+                    "machine_id": v.machine_id,
+                    "in_ts": v.in_ts,
+                    "out_ts": v.out_ts,
+                    "inferred": v.inferred,
+                    "verdict": v.verdict.value if v.verdict is not None else None,
+                }
+                for v in self.unit_visits
+            ],
+            "clock_skew_alerts": [
+                {
+                    "machine_id": a.machine_id,
+                    "event_id": a.event_id,
+                    "machine_ts": a.machine_ts,
+                    "ingest_ts": a.ingest_ts,
+                    "skew_ms": a.skew_ms,
+                }
+                for a in self.clock_skew_alerts
+            ],
             "buffers": {b.buffer_id: list(b.fifo_units) for b in self.buffers},
             "machines": {
                 mid: {
@@ -1128,9 +1147,28 @@ class TwinState:
         state.archived_good_units_out = int(data.get("archived_good_units_out", 0))
         state.archived_uninspected_units_out = int(data.get("archived_uninspected_units_out", 0))
         state.unit_verdicts = {k: InspectionVerdict(v) for k, v in data["unit_verdicts"].items()}
-        state.unit_visits = [UnitVisitRecord.model_validate(item) for item in data["unit_visits"]]
+        state.unit_visits = [
+            UnitVisitRecord.model_construct(
+                unit_id=str(item["unit_id"]),
+                machine_id=str(item["machine_id"]),
+                in_ts=int(item["in_ts"]),
+                out_ts=int(item["out_ts"]) if item.get("out_ts") is not None else None,
+                inferred=bool(item.get("inferred", False)),
+                verdict=(
+                    InspectionVerdict(item["verdict"]) if item.get("verdict") is not None else None
+                ),
+            )
+            for item in data["unit_visits"]
+        ]
         state.clock_skew_alerts = [
-            ClockSkewAlert.model_validate(item) for item in data["clock_skew_alerts"]
+            ClockSkewAlert.model_construct(
+                machine_id=str(item["machine_id"]),
+                event_id=str(item["event_id"]),
+                machine_ts=int(item["machine_ts"]),
+                ingest_ts=int(item["ingest_ts"]),
+                skew_ms=int(item["skew_ms"]),
+            )
+            for item in data["clock_skew_alerts"]
         ]
         state._recent_event_ids = deque(str(eid) for eid in data["event_ids"])
         state.seen_event_ids = set(state._recent_event_ids)

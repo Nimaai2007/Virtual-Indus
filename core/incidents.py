@@ -621,9 +621,14 @@ class IncidentBuilder:
             else []
         )
 
-        # Preserve existing decisions if recommendation already exists.
+        # Preserve existing decisions and simulated what-if notes if already computed.
         existing_rec_decisions = (
             {r.recommendation_id: r.latest_decision for r in existing.recommendations}
+            if existing is not None
+            else {}
+        )
+        existing_whatifs = (
+            {r.recommendation_id: r.what_if_effect for r in existing.recommendations}
             if existing is not None
             else {}
         )
@@ -636,6 +641,7 @@ class IncidentBuilder:
             suggested_change=suggested_change,
             as_of_ts=ts,
             existing_decisions=existing_rec_decisions,
+            existing_whatifs=existing_whatifs,
         )
 
         # Enrich summary with strongest positive upstream association (never "cause").
@@ -691,11 +697,15 @@ class IncidentBuilder:
         suggested_change: WhatIfChange | None,
         as_of_ts: int,
         existing_decisions: dict[str, Any],
+        existing_whatifs: dict[str, str | None] | None = None,
     ) -> list[RecommendationItem]:
         recs: list[RecommendationItem] = []
 
-        whatif_note: str | None = None
-        if suggested_change is not None:
+        rec_id = f"REC-{incident_id}-1"
+        whatif_note: str | None = (
+            existing_whatifs.get(rec_id) if existing_whatifs is not None else None
+        )
+        if suggested_change is not None and whatif_note is None:
             sim_res = run_what_if(
                 twin,
                 self._line_config,
@@ -725,7 +735,6 @@ class IncidentBuilder:
                 positive_upstream,
                 key=lambda e: (e.exposed_defect_rate or 0.0) - (e.unexposed_defect_rate or 0.0),
             )
-            rec_id = f"REC-{incident_id}-1"
             recs.append(
                 RecommendationItem(
                     recommendation_id=rec_id,
@@ -742,7 +751,6 @@ class IncidentBuilder:
                 )
             )
         else:
-            rec_id = f"REC-{incident_id}-1"
             action_text = (
                 f"Inspect {affected_machine_id} for local fault or tooling drift"
                 if trigger == IncidentTrigger.DEFECT_RATE_EXCEEDED

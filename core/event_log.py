@@ -68,6 +68,10 @@ class SqliteEventLog:
         self._conn.execute("PRAGMA journal_mode=WAL;")
         self._conn.execute("PRAGMA synchronous=NORMAL;")
         self._conn.execute("PRAGMA busy_timeout=5000;")
+        self._gaps_dirty: bool = True
+        self._cached_gaps: list[dict[str, int | str]] = []
+        self._cached_event_count: int | None = None
+        self._prune_calls: int = 0
         self._create_tables()
 
     def _create_tables(self) -> None:
@@ -86,6 +90,8 @@ class SqliteEventLog:
             );
             CREATE INDEX IF NOT EXISTS idx_event_log_order
                 ON event_log(ts ASC, machine_id ASC, seq ASC);
+            CREATE INDEX IF NOT EXISTS idx_event_log_gaps
+                ON event_log(machine_id ASC, boot_id ASC, seq ASC);
 
             CREATE TABLE IF NOT EXISTS twin_snapshots (
                 snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -194,12 +200,18 @@ class SqliteEventLog:
             except Exception:
                 cur.execute("ROLLBACK;")
                 raise
+            if inserted:
+                self._gaps_dirty = True
+                if self._cached_event_count is not None:
+                    self._cached_event_count += 1
         return inserted
 
     def count_events(self) -> int:
         with self._lock:
-            row = self._conn.execute("SELECT COUNT(*) FROM event_log;").fetchone()
-        return int(row[0]) if row else 0
+            if self._cached_event_count is None:
+                row = self._conn.execute("SELECT COUNT(*) FROM event_log;").fetchone()
+                self._cached_event_count = int(row[0]) if row else 0
+            return self._cached_event_count
 
     def record_rejected_message(self, payload: bytes, error: str) -> None:
         """Persist an unparseable or invalid MQTT payload for later diagnosis."""
@@ -232,6 +244,8 @@ class SqliteEventLog:
     def sequence_gaps(self) -> list[dict[str, int | str]]:
         """Return missing sequence ranges grouped by machine and edge boot session."""
         with self._lock:
+            if not self._gaps_dirty:
+                return [dict(g) for g in self._cached_gaps]
             pruned_rows = self._conn.execute(
                 """
                 SELECT machine_id, boot_id, missing_from, missing_to
@@ -283,7 +297,9 @@ class SqliteEventLog:
                         }
                     )
                 expected_seq = max(expected_seq, seq + 1)
-        return gaps
+            self._cached_gaps = gaps
+            self._gaps_dirty = False
+            return [dict(g) for g in gaps]
 
     def iter_ordered_events_stream(
         self,
@@ -370,16 +386,21 @@ class SqliteEventLog:
     def prune_old_records(
         self,
         *,
-        max_events: int = 12_000,
-        keep_events: int = 10_000,
+        max_events: int = 5_000,
+        keep_events: int = 3_500,
         keep_resolved_incidents: int = 100,
         max_rejected: int = 500,
     ) -> int:
         """Prune old SQLite rows strictly preceding the latest snapshot safely across restarts."""
         pruned_events = 0
         with self._lock:
-            count_row = self._conn.execute("SELECT COUNT(*) FROM event_log;").fetchone()
-            total_events = int(count_row[0]) if count_row else 0
+            self._prune_calls += 1
+            if self._cached_event_count is not None:
+                total_events = self._cached_event_count
+            else:
+                count_row = self._conn.execute("SELECT COUNT(*) FROM event_log;").fetchone()
+                total_events = int(count_row[0]) if count_row else 0
+                self._cached_event_count = total_events
 
             cut_key: OrderKey | None = None
             if total_events > max_events:
@@ -404,6 +425,9 @@ class SqliteEventLog:
                     snap_key: OrderKey = (int(snap_row[0]), str(snap_row[1]), int(snap_row[2]))
                     keep_key: OrderKey = (int(keep_row[0]), str(keep_row[1]), int(keep_row[2]))
                     cut_key = min(snap_key, keep_key)
+
+            if cut_key is None and self._prune_calls % 5 != 0:
+                return 0
 
             cur = self._conn.cursor()
             cur.execute("BEGIN IMMEDIATE;")
@@ -521,6 +545,8 @@ class SqliteEventLog:
                 cur.execute("ROLLBACK;")
                 raise
             if pruned_events > 0:
+                self._gaps_dirty = True
+                self._cached_event_count = None
                 self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
         return pruned_events
 
