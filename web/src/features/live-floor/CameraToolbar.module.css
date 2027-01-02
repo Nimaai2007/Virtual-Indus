@@ -1,0 +1,88 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--cream-muted);
+  border-bottom: var(--border-default);
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon {
+  margin-right: 4px;
+  color: var(--indigo);
+}
+
+.presetBtn {
+  padding: 4px 9px;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream-pure);
+  color: var(--indigo);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.presetBtn:hover {
+  background: var(--sand-tint);
+}
+
+.active {
+  background: var(--indigo);
+  color: var(--cream);
+}
+
+.active:hover {
+  background: var(--indigo-deep);
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--indigo);
+}
+
+.verdictText {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bnId {
+  padding: 1px 6px;
+  background: var(--terracotta-dark);
+  color: var(--cream);
+}
+
+.noVerdict {
+  padding: 1px 6px;
+  border: 1px dashed var(--indigo);
+  background: var(--cream-desat);
+  color: var(--indigo);
+}
+
+.pending {
+  padding: 1px 6px;
+  border: 1px dashed var(--indigo);
+  background: var(--sand);
+  color: var(--indigo);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.agreement {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}

@@ -1,0 +1,74 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 8px 12px;
+  background: var(--cream-muted);
+  border-top: var(--border-default);
+}
+
+.replayBar {
+  background: var(--sand-tint);
+}
+
+.modeBadge {
+  flex-shrink: 0;
+}
+
+.liveTag,
+.replayTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1.5px solid var(--indigo);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.liveTag {
+  background: var(--sage);
+  color: var(--indigo-deep);
+}
+
+.replayTag {
+  background: var(--terracotta-dark);
+  color: var(--cream);
+}
+
+.unavailable {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.trackWrap {
+  flex: 1 1 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bound {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.slider {
+  flex: 1;
+  accent-color: var(--indigo);
+  cursor: pointer;
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.current {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}

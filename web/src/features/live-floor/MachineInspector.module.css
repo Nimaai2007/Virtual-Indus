@@ -1,0 +1,270 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--cream-pure);
+  border-left: var(--border-default);
+  overflow-y: auto;
+  max-height: 760px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.placeholder {
+  margin: 3px 0 0;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+}
+
+.stateBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1.5px solid var(--indigo);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--indigo);
+}
+
+.quickSwitch {
+  display: flex;
+  gap: 4px;
+}
+
+.switchBtn {
+  flex: 1;
+  padding: 4px 0;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.switchActive {
+  background: var(--indigo);
+  color: var(--cream);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: var(--border-subtle);
+}
+
+.section h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.84rem;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.statBox {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 9px;
+  border: 1px solid var(--indigo);
+  background: var(--cream);
+}
+
+.statLabel {
+  font-size: 0.7rem;
+  color: var(--ink-secondary);
+}
+
+.statVal {
+  font-size: 0.96rem;
+}
+
+.metaLine {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.oeeRow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.oeeCell {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 6px;
+  border: 1px solid var(--indigo);
+  background: var(--cream);
+  font-size: 0.7rem;
+}
+
+.oeeCell strong {
+  font-size: 0.88rem;
+}
+
+.unknownPill {
+  padding: 1px 5px;
+  border: 1px dashed var(--indigo);
+  background: var(--cream-desat);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.agentCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream);
+}
+
+.agentLive,
+.agentDark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--indigo);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.agentLive {
+  background: var(--sage-tint);
+}
+
+.agentDark {
+  background: var(--cream-desat);
+}
+
+.outboxRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  margin-top: 2px;
+}
+
+.chipStack {
+  display: flex;
+  gap: 2px;
+}
+
+.outboxChip {
+  width: 6px;
+  height: 12px;
+  border: 1px solid var(--indigo);
+  background: var(--sand);
+}
+
+.outboxWarn {
+  background: var(--terracotta);
+}
+
+.warnText {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--terracotta-dark);
+}
+
+.incList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.incBtn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 8px;
+  border: 1.5px solid var(--indigo);
+  background: var(--sand-tint);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.76rem;
+}
+
+.incBtn:hover {
+  background: var(--sand);
+}
+
+.ticker {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.tickerRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--indigo-hairline);
+  background: var(--cream);
+  font-size: 0.72rem;
+}
+
+.tickerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.evType {
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.tickerSummary {
+  color: var(--ink-primary);
+}
+
+.anomalyMeta {
+  padding: 2px 5px;
+  background: var(--terracotta-tint);
+  border: 1px solid var(--indigo);
+  font-size: 0.7rem;
+}
+
+.muted {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 1120px) {
+  .panel {
+    border-left: 0;
+    border-top: var(--border-default);
+    max-height: none;
+  }
+}

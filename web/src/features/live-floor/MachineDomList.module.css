@@ -1,0 +1,107 @@
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pair {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: 1 1 200px;
+}
+
+.card {
+  flex: 1;
+  min-width: 158px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1.5px solid var(--indigo);
+  border-radius: var(--radius-sm);
+  background: var(--cream-pure);
+  color: var(--indigo);
+  cursor: pointer;
+}
+
+.card:hover {
+  box-shadow: 2px 2px 0 var(--indigo);
+}
+
+.selected {
+  box-shadow: 0 0 0 2px var(--indigo), 3px 3px 0 var(--indigo);
+}
+
+.starved {
+  outline: 1.5px solid rgba(61, 64, 91, 0.3);
+  outline-offset: 2px;
+  animation: vi-starved-breathe 2.6s ease-in-out infinite;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.id {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.role {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--ink-secondary);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 1px solid var(--indigo);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.downBeacon {
+  animation: vi-down-beacon 1s steps(1, end) infinite;
+}
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.kv strong {
+  color: var(--ink-primary);
+}
+
+.note {
+  margin-top: 2px;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(61, 64, 91, 0.35);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.empty {
+  padding: 12px 14px;
+  border: 1.5px dashed var(--indigo);
+  background: var(--cream-pure);
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}

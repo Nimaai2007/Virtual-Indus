@@ -1,0 +1,76 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  min-height: calc(100vh - 122px);
+}
+
+.mainCol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 24px;
+  min-width: 0;
+}
+
+.stageCard {
+  display: flex;
+  flex-direction: column;
+  border: var(--border-default);
+  background: var(--bg-stage);
+  overflow: hidden;
+}
+
+.canvasArea {
+  position: relative;
+  height: 450px;
+  min-height: 360px;
+}
+
+.suspenseBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 20px;
+  background: var(--cream-muted);
+}
+
+.domSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.domHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.domHeader h2 {
+  font-size: 1rem;
+}
+
+.caption {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 1120px) {
+  .layout {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .mainCol {
+    padding: 10px 10px 16px;
+  }
+  .canvasArea {
+    height: 300px;
+    min-height: 270px;
+  }
+}
