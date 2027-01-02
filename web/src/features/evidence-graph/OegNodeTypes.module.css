@@ -1,0 +1,140 @@
+.node {
+  position: relative;
+  width: 210px;
+  min-height: 66px;
+  padding: 7px 10px;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream-pure);
+  color: var(--indigo);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.handle {
+  width: 7px;
+  height: 7px;
+  background: var(--indigo);
+  border: 1.5px solid var(--cream);
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.typeLabel {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+}
+
+.provTag {
+  padding: 0 4px;
+  border: 1px solid var(--indigo);
+  background: var(--cream-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.sub {
+  margin-top: 2px;
+  font-size: 0.68rem;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Distinct shapes per OEG node type */
+.shape_machine {
+  border-width: 2.5px;
+  border-radius: 0;
+  background: var(--indigo);
+  color: var(--cream);
+}
+
+.shape_machine .typeLabel,
+.shape_machine .sub {
+  color: var(--indigo-pale);
+}
+
+.shape_machine .provTag {
+  background: var(--indigo-deep);
+  border-color: var(--cream);
+  color: var(--cream);
+}
+
+.shape_event {
+  border-left-width: 5px;
+  border-radius: 2px;
+  background: var(--cream-pure);
+}
+
+.shape_unit {
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: var(--indigo-pale);
+}
+
+.shape_inspection {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  padding: 8px 16px;
+  background: var(--sage-tint);
+}
+
+.shape_incident {
+  border-width: 2.5px;
+  outline: 2px solid var(--terracotta-dark);
+  outline-offset: -5px;
+  padding: 10px 12px;
+  background: var(--terracotta-dark-tint);
+}
+
+.shape_association {
+  border-style: dashed;
+  border-width: 2px;
+  background: var(--sand-tint);
+}
+
+.shape_recommendation {
+  border-radius: 0 12px 0 0;
+  border-top-width: 4px;
+  background: var(--sage-tint);
+}
+
+.shape_decision {
+  border-width: 2.5px;
+  background: var(--sand);
+  box-shadow: 3px 3px 0 var(--indigo);
+}
+
+.unresolved {
+  border-style: dashed;
+  color: var(--indigo);
+}
+
+.highlighted {
+  box-shadow: 0 0 0 2.5px var(--terracotta-dark);
+}
+
+.selected {
+  box-shadow: 0 0 0 3px var(--indigo), 4px 4px 0 var(--terracotta);
+}
+
+.dimmed {
+  opacity: 0.28;
+}
