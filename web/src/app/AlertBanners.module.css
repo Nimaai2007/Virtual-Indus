@@ -1,0 +1,43 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 16px;
+  border-bottom: var(--border-default);
+  font-size: 0.82rem;
+  color: var(--ink-primary);
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sub {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+.infoBanner {
+  background: var(--indigo-pale);
+}
+
+.warnBanner {
+  background: var(--sand-tint);
+}
+
+.errorBanner {
+  background: var(--terracotta-dark-tint);
+}
+
+.replayBanner {
+  background: var(--sand);
+}

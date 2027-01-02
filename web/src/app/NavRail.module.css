@@ -1,0 +1,154 @@
+.rail {
+  width: var(--rail-width);
+  flex-shrink: 0;
+  background: var(--bg-rail);
+  color: var(--ink-on-dark);
+  display: flex;
+  flex-direction: column;
+  border-right: var(--border-default);
+  z-index: var(--z-rail);
+}
+
+.brandBlock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px;
+  border-bottom: 1px solid rgba(244, 241, 222, 0.16);
+}
+
+.mark {
+  flex-shrink: 0;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--cream);
+  letter-spacing: -0.02em;
+}
+
+.sub {
+  font-size: 0.72rem;
+  color: var(--indigo-pale);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px;
+  gap: 4px;
+  flex: 1;
+}
+
+.navBtn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 11px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--indigo-pale);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.navBtn:hover {
+  background: rgba(244, 241, 222, 0.08);
+  color: var(--cream);
+}
+
+.navBtn:focus-visible {
+  outline: 2px solid var(--sand);
+  outline-offset: -2px;
+}
+
+.active {
+  background: var(--cream);
+  color: var(--indigo);
+  border-color: var(--cream);
+}
+
+.active:hover {
+  background: var(--cream);
+  color: var(--indigo);
+}
+
+.shortLabel {
+  display: none;
+}
+
+.badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  background: var(--terracotta-dark);
+  color: var(--cream);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.footerNote {
+  padding: 12px 14px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--indigo-pale);
+  border-top: 1px solid rgba(244, 241, 222, 0.16);
+}
+
+@media (max-width: 900px) {
+  .rail {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: var(--bottom-nav-height);
+    flex-direction: row;
+    border-right: 0;
+    border-top: var(--border-default);
+  }
+  .brandBlock,
+  .footerNote {
+    display: none;
+  }
+  .nav {
+    flex-direction: row;
+    padding: 4px;
+    gap: 2px;
+    justify-content: space-around;
+    align-items: stretch;
+  }
+  .navBtn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    font-size: 0.68rem;
+  }
+  .fullLabel {
+    display: none;
+  }
+  .shortLabel {
+    display: inline;
+  }
+  .badge {
+    position: absolute;
+    top: 3px;
+    right: 8px;
+    margin-left: 0;
+    padding: 0 4px;
+    font-size: 0.62rem;
+  }
+}

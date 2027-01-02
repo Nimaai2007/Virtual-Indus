@@ -1,0 +1,101 @@
+/* Virtual-Indus Design Tokens
+ * Palette strictly limited to cream, terracotta, indigo, sage, sand and their tints/shades.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Core 5 palette hues */
+  --cream: #f4f1de;
+  --cream-pure: #fbf9ee;
+  --cream-muted: #e6e2cc;
+  --cream-desat: #dbd8c9;
+
+  --indigo: #3d405b;
+  --indigo-deep: #2b2e43;
+  --indigo-soft: #555877;
+  --indigo-mid: #6b6e90;
+  --indigo-pale: #dfe0ea;
+  --indigo-hairline: rgba(61, 64, 91, 0.2);
+  --indigo-rule: #3d405b;
+
+  --sage: #81b29a;
+  --sage-deep: #48705d;
+  --sage-tint: #dce9e1;
+
+  --sand: #f2cc8f;
+  --sand-deep: #c99c52;
+  --sand-tint: #f8ebd1;
+
+  --terracotta: #e07a5f;
+  --terracotta-tint: #f5dbd3;
+  --terracotta-dark: #9c3d26;
+  --terracotta-dark-tint: #ead0c9;
+
+  /* Semantic surfaces & inks (WCAG AA compliant pairings only) */
+  --bg-page: var(--cream);
+  --bg-surface: var(--cream-pure);
+  --bg-recessed: var(--cream-muted);
+  --bg-rail: var(--indigo);
+  --bg-rail-active: var(--indigo-deep);
+  --bg-stage: var(--indigo-deep);
+
+  --ink-primary: var(--indigo);
+  --ink-secondary: var(--indigo-soft);
+  --ink-on-dark: var(--cream);
+  --ink-on-dark-muted: var(--indigo-pale);
+
+  /* Machine state fills (paired with indigo text or dark fill + cream text) */
+  --state-producing-fill: var(--sage);
+  --state-producing-tint: var(--sage-tint);
+  --state-producing-strong: var(--sage-deep);
+
+  --state-starved-fill: var(--sand);
+  --state-starved-tint: var(--sand-tint);
+  --state-starved-strong: var(--sand-deep);
+
+  --state-blocked-fill: var(--terracotta);
+  --state-blocked-tint: var(--terracotta-tint);
+  --state-blocked-strong: #b65339;
+
+  --state-down-fill: var(--terracotta-dark);
+  --state-down-tint: var(--terracotta-dark-tint);
+
+  --state-setup-fill: var(--indigo-mid);
+  --state-setup-tint: var(--indigo-pale);
+
+  --state-unknown-fill: var(--cream-desat);
+  --state-unknown-tint: #e8e6dc;
+
+  /* Typography */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Architectural lines & geometry */
+  --border-width: 1.5px;
+  --border-default: 1.5px solid var(--indigo);
+  --border-subtle: 1px solid var(--indigo-hairline);
+  --radius-none: 0px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Layout metrics */
+  --rail-width: 188px;
+  --rail-width-compact: 72px;
+  --bottom-nav-height: 60px;
+
+  /* Z-index layers */
+  --z-rail: 30;
+  --z-sticky: 20;
+  --z-tooltip: 40;
+  --z-drawer: 60;
+}

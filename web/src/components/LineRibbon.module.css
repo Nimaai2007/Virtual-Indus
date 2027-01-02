@@ -1,0 +1,128 @@
+.ribbon {
+  padding: 8px 16px;
+  background: var(--cream);
+  border-bottom: var(--border-default);
+  overflow-x: auto;
+}
+
+.empty {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: max-content;
+}
+
+.pair {
+  display: flex;
+  align-items: center;
+}
+
+.node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--indigo);
+  border-radius: var(--radius-sm);
+  color: var(--indigo);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--cream-pure);
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.node:hover {
+  background: var(--cream-muted);
+}
+
+.selected {
+  box-shadow: 0 0 0 2px var(--indigo), 3px 3px 0 var(--indigo);
+  z-index: 2;
+}
+
+.bottleneck {
+  border-width: 2.5px;
+  border-color: var(--terracotta-dark);
+}
+
+.pendingBn {
+  border-style: dashed;
+  border-width: 2px;
+}
+
+.starvedPulse {
+  outline: 2px solid rgba(61, 64, 91, 0.25);
+  outline-offset: 2px;
+  animation: vi-starved-breathe 2.6s ease-in-out infinite;
+}
+
+.dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--indigo);
+  flex-shrink: 0;
+}
+
+.downBeacon {
+  animation: vi-down-beacon 1s steps(1, end) infinite;
+}
+
+.id {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.stateLabel {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.bnTag {
+  padding: 0 4px;
+  background: var(--terracotta-dark);
+  color: var(--cream);
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.pendingTag {
+  padding: 0 4px;
+  border: 1px dashed var(--indigo);
+  background: var(--sand);
+  color: var(--indigo);
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.bufferWrap {
+  display: flex;
+  align-items: center;
+}
+
+.pipe {
+  display: block;
+  width: 12px;
+  height: 2px;
+  background: var(--indigo);
+}
+
+@media (max-width: 720px) {
+  .ribbon {
+    padding: 6px 12px;
+  }
+  .stateLabel {
+    display: none;
+  }
+}

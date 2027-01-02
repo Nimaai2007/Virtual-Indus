@@ -1,0 +1,136 @@
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  background: var(--cream-muted);
+  border-bottom: var(--border-default);
+}
+
+.primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lineTag {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--indigo);
+  letter-spacing: -0.02em;
+}
+
+.sourceBadge {
+  padding: 2px 8px;
+  border: 1.5px solid var(--indigo);
+  background: var(--sand);
+  color: var(--indigo);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.replayTag {
+  padding: 2px 7px;
+  background: var(--terracotta-dark);
+  color: var(--cream);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 0.78rem;
+}
+
+.label {
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.val {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.warnItem .val {
+  padding: 0 5px;
+  background: var(--sand);
+  border: 1px solid var(--indigo);
+}
+
+.alertItem .val {
+  padding: 0 5px;
+  background: var(--terracotta-dark);
+  color: var(--cream);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.streamPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1.5px solid var(--indigo);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.connected {
+  background: var(--sage-tint);
+  color: var(--indigo);
+}
+
+.disconnected {
+  background: var(--terracotta-dark-tint);
+  color: var(--indigo);
+  border-style: dashed;
+}
+
+.askBtn {
+  padding: 5px 10px;
+}
+
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 1px 4px;
+  border: 1px solid rgba(244, 241, 222, 0.45);
+  background: var(--indigo-deep);
+  color: var(--cream);
+}
+
+@media (max-width: 720px) {
+  .strip {
+    padding: 8px 12px;
+  }
+  .kbd {
+    display: none;
+  }
+}
