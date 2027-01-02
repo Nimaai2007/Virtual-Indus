@@ -1,11 +1,13 @@
 import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
+import type { CSSProperties } from "react";
 import type { OegGraph } from "../../lib/buildEvidenceGraph";
+import type { OegFlowEdgeData } from "./OegEdge";
 import type { OegFlowNodeData } from "./OegNodeTypes";
 
 const NODE_WIDTH = 216;
 const NODE_HEIGHT = 78;
-const LANE_X = [0, 290, 580, 870, 1160] as const;
+const LANE_X = [0, 310, 620, 930, 1240] as const;
 
 export const LANE_LABELS = [
   { lane: 0, title: "Line" },
@@ -14,6 +16,48 @@ export const LANE_LABELS = [
   { lane: 3, title: "Recommendation" },
   { lane: 4, title: "Decision" },
 ] as const;
+
+const EDGE_STYLE_BASE: CSSProperties = {
+  stroke: "#3d405b",
+  strokeWidth: 1.5,
+};
+const EDGE_STYLE_DASHED: CSSProperties = {
+  stroke: "#3d405b",
+  strokeWidth: 1.8,
+  strokeDasharray: "6 4",
+};
+const EDGE_STYLE_INSUFF: CSSProperties = {
+  stroke: "#6b6e90",
+  strokeWidth: 1.8,
+  strokeDasharray: "6 4",
+};
+const EDGE_STYLE_DIM: CSSProperties = {
+  stroke: "#3d405b",
+  strokeWidth: 1.5,
+  opacity: 0.2,
+};
+const EDGE_STYLE_DIM_DASHED: CSSProperties = {
+  stroke: "#6b6e90",
+  strokeWidth: 1.8,
+  strokeDasharray: "6 4",
+  opacity: 0.2,
+};
+const EDGE_STYLE_HI: CSSProperties = {
+  stroke: "#9c3d26",
+  strokeWidth: 2.4,
+};
+const EDGE_STYLE_HI_DASHED: CSSProperties = {
+  stroke: "#9c3d26",
+  strokeWidth: 2.4,
+  strokeDasharray: "6 4",
+};
+
+function pickEdgeStyle(dashed: boolean, insufficient: boolean, hi: boolean, dim: boolean): CSSProperties {
+  if (hi) return dashed ? EDGE_STYLE_HI_DASHED : EDGE_STYLE_HI;
+  if (dim) return dashed ? EDGE_STYLE_DIM_DASHED : EDGE_STYLE_DIM;
+  if (insufficient) return EDGE_STYLE_INSUFF;
+  return dashed ? EDGE_STYLE_DASHED : EDGE_STYLE_BASE;
+}
 
 /**
  * Computes deterministic left-to-right lane coordinates using dagre for Y-ordering
@@ -27,7 +71,7 @@ export function layoutOeg(
     highlightedEdgeIds: Set<string>;
     visibleNodeIds?: Set<string> | null;
   }
-): { nodes: Node<OegFlowNodeData>[]; edges: Edge[] } {
+): { nodes: Node<OegFlowNodeData>[]; edges: Edge<OegFlowEdgeData>[] } {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({ rankdir: "LR", nodesep: 32, ranksep: 72 });
@@ -91,39 +135,22 @@ export function layoutOeg(
     };
   });
 
-  const edges: Edge[] = activeEdges.map((e) => {
+  const edges: Edge<OegFlowEdgeData>[] = activeEdges.map((e) => {
     const isHighlighted = hasSelection && opts.highlightedEdgeIds.has(e.id);
     const dimmed = hasSelection && !isHighlighted;
     return {
       id: e.id,
       source: e.source,
       target: e.target,
-      label: e.label,
-      type: "smoothstep",
+      type: "oegEdge",
       animated: isHighlighted && e.edgeType === "cited_as_evidence",
-      style: {
-        stroke: isHighlighted
-          ? "#9c3d26"
-          : e.insufficientEvidence
-            ? "#6b6e90"
-            : "#3d405b",
-        strokeWidth: isHighlighted ? 2.4 : e.dashed ? 1.8 : 1.5,
-        strokeDasharray: e.dashed ? "6 4" : undefined,
-        opacity: dimmed ? 0.2 : 1,
+      style: pickEdgeStyle(e.dashed, Boolean(e.insufficientEvidence), isHighlighted, dimmed),
+      data: {
+        label: e.label,
+        insufficientEvidence: e.insufficientEvidence,
+        highlighted: isHighlighted,
+        dimmed,
       },
-      labelStyle: {
-        fill: "#3d405b",
-        fontSize: 10,
-        fontWeight: 600,
-        opacity: dimmed ? 0.25 : 1,
-      },
-      labelBgStyle: {
-        fill: e.insufficientEvidence ? "#f8ebd1" : "#f4f1de",
-        stroke: "#3d405b",
-        strokeWidth: 0.75,
-        fillOpacity: 0.96,
-      },
-      labelBgPadding: [4, 2] as [number, number],
     };
   });
 

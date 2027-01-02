@@ -3,16 +3,32 @@ import {
   BackgroundVariant,
   Controls,
   MiniMap,
+  type Node,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import type { OegGraph, OegNode } from "../../lib/buildEvidenceGraph";
 import { LANE_LABELS, layoutOeg } from "./layoutOeg";
+import { OEG_EDGE_TYPES } from "./OegEdge";
 import { OEG_NODE_TYPES } from "./OegNodeTypes";
 import styles from "./OegCanvas.module.css";
+
+const FIT_VIEW_OPTS = { padding: 0.18, duration: 200 };
+
+function minimapNodeColor(n: Node): string {
+  const oeg = n.data?.oeg as OegNode | undefined;
+  if (oeg?.unresolved) return "#dbd8c9";
+  const t = oeg?.nodeType;
+  if (t === "machine") return "#3d405b";
+  if (t === "incident") return "#9c3d26";
+  if (t === "association") return "#f2cc8f";
+  if (t === "recommendation") return "#81b29a";
+  if (t === "decision") return "#c99c52";
+  return "#6b6e90";
+}
 
 interface OegCanvasProps {
   graph: OegGraph;
@@ -24,7 +40,7 @@ interface OegCanvasProps {
   onSelectNode: (node: OegNode | null) => void;
 }
 
-function OegFlowInner({
+const OegFlowInner = memo(function OegFlowInner({
   graph,
   selectedNodeId,
   highlightedNodeIds,
@@ -53,16 +69,28 @@ function OegFlowInner({
     if (prevIncidentRef.current !== graph.focusedIncidentId) {
       prevIncidentRef.current = graph.focusedIncidentId;
       window.setTimeout(() => {
-        void fitView({ padding: 0.18, duration: 200 });
+        void fitView(FIT_VIEW_OPTS);
       }, 40);
     }
   }, [graph.focusedIncidentId, fitView]);
 
   useEffect(() => {
     if (fitTrigger > 0) {
-      void fitView({ padding: 0.18, duration: 200 });
+      void fitView(FIT_VIEW_OPTS);
     }
   }, [fitTrigger, fitView]);
+
+  const handleNodeClick = useCallback(
+    (_: React.MouseEvent, rfNode: Node) => {
+      const match = graph.nodes.find((n) => n.id === rfNode.id) ?? null;
+      onSelectNode(match);
+    },
+    [graph.nodes, onSelectNode]
+  );
+
+  const handlePaneClick = useCallback(() => {
+    onSelectNode(null);
+  }, [onSelectNode]);
 
   return (
     <div className={styles.wrap} data-testid="oeg-canvas">
@@ -77,11 +105,9 @@ function OegFlowInner({
         nodes={nodes}
         edges={edges}
         nodeTypes={OEG_NODE_TYPES}
-        onNodeClick={(_, rfNode) => {
-          const match = graph.nodes.find((n) => n.id === rfNode.id) ?? null;
-          onSelectNode(match);
-        }}
-        onPaneClick={() => onSelectNode(null)}
+        edgeTypes={OEG_EDGE_TYPES}
+        onNodeClick={handleNodeClick}
+        onPaneClick={handlePaneClick}
         nodesDraggable={false}
         nodesConnectable={false}
         minZoom={0.25}
@@ -93,25 +119,12 @@ function OegFlowInner({
           size={1}
           color="rgba(61, 64, 91, 0.22)"
         />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(n) => {
-            if (n.data?.oeg && (n.data.oeg as OegNode).unresolved) return "#dbd8c9";
-            const t = (n.data?.oeg as OegNode | undefined)?.nodeType;
-            if (t === "machine") return "#3d405b";
-            if (t === "incident") return "#9c3d26";
-            if (t === "association") return "#f2cc8f";
-            if (t === "recommendation") return "#81b29a";
-            if (t === "decision") return "#c99c52";
-            return "#6b6e90";
-          }}
-        />
+        <MiniMap pannable zoomable nodeColor={minimapNodeColor} />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>
   );
-}
+});
 
 export default function OegCanvas(props: OegCanvasProps) {
   return (

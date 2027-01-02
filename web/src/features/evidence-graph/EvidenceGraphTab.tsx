@@ -1,10 +1,11 @@
 import { List, Maximize2, Network, Play, RotateCcw } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelState } from "../../components/PanelState";
 import {
   buildEvidenceGraph,
   computeConnectedPath,
   filterEvidenceGraph,
+  type OegGraph,
   type OegNode,
   type OegNodeType,
 } from "../../lib/buildEvidenceGraph";
@@ -17,11 +18,24 @@ import { useEvidenceData } from "./useEvidenceData";
 import styles from "./EvidenceGraphTab.module.css";
 
 const LazyOegCanvas = lazy(() => import("./OegCanvas"));
+const EMPTY_PATH = { nodeIds: new Set<string>(), edgeIds: new Set<string>() };
+
+function graphSignature(g: OegGraph): string {
+  const nKey = g.nodes
+    .map((n) => `${n.id}|${n.label}|${n.subtitle}|${n.ts ?? ""}|${n.provenance ?? ""}|${n.unresolved ? 1 : 0}`)
+    .join(";");
+  const eKey = g.edges
+    .map((e) => `${e.id}|${e.label}|${e.dashed ? 1 : 0}|${e.insufficientEvidence ? 1 : 0}`)
+    .join(";");
+  return `${g.focusedIncidentId ?? ""}#${nKey}#${eKey}`;
+}
 
 export function EvidenceGraphTab() {
   const incidents = useTwinStore((s) => s.incidents);
-  const liveEvents = useTwinStore((s) => s.events);
-  const lineState = useTwinStore((s) => s.lineState);
+  const nonHeartbeatEvents = useTwinStore((s) => s.nonHeartbeatEvents);
+  const machineIdsKey = useTwinStore(
+    (s) => s.lineState?.machines.map((m) => m.machine_id).join(",") ?? ""
+  );
   const selectedIncidentId = useTwinStore((s) => s.selectedIncidentId);
   const setSelectedIncidentId = useTwinStore((s) => s.setSelectedIncidentId);
   const focusedEventId = useTwinStore((s) => s.focusedEventId);
@@ -65,29 +79,35 @@ export function EvidenceGraphTab() {
   const mergedEvents = useMemo(() => {
     const map = new Map<string, LineEvent>();
     for (const ev of queriedEvents) map.set(ev.event_id, ev);
-    for (const ev of liveEvents) map.set(ev.event_id, ev);
+    for (const ev of nonHeartbeatEvents) map.set(ev.event_id, ev);
     return Array.from(map.values());
-  }, [queriedEvents, liveEvents]);
+  }, [queriedEvents, nonHeartbeatEvents]);
 
   const machineIds = useMemo(
-    () => (lineState?.machines ?? []).map((m) => m.machine_id),
-    [lineState?.machines]
+    () => (machineIdsKey ? machineIdsKey.split(",") : []),
+    [machineIdsKey]
   );
 
-  const rawGraph = useMemo(
-    () =>
-      buildEvidenceGraph({
-        incidents,
-        selectedIncidentId: activeIncidentId,
-        selectedIncidentDetail: incidentDetail,
-        events: mergedEvents,
-        unitVisits,
-        unitTraces,
-        exposureComparisons: exposureData,
-        machineIds,
-      }),
-    [incidents, activeIncidentId, incidentDetail, mergedEvents, unitVisits, unitTraces, exposureData, machineIds]
-  );
+  // Stabilize graph object identity when non-visible telemetry ticks arrive.
+  const prevGraphRef = useRef<{ sig: string; graph: OegGraph } | null>(null);
+  const rawGraph = useMemo(() => {
+    const built = buildEvidenceGraph({
+      incidents,
+      selectedIncidentId: activeIncidentId,
+      selectedIncidentDetail: incidentDetail,
+      events: mergedEvents,
+      unitVisits,
+      unitTraces,
+      exposureComparisons: exposureData,
+      machineIds,
+    });
+    const sig = graphSignature(built);
+    if (prevGraphRef.current && prevGraphRef.current.sig === sig) {
+      return prevGraphRef.current.graph;
+    }
+    prevGraphRef.current = { sig, graph: built };
+    return built;
+  }, [incidents, activeIncidentId, incidentDetail, mergedEvents, unitVisits, unitTraces, exposureData, machineIds]);
 
   const filteredGraph = useMemo(
     () =>
@@ -131,9 +151,13 @@ export function EvidenceGraphTab() {
   );
 
   const { nodeIds: highlightedNodeIds, edgeIds: highlightedEdgeIds } = useMemo(
-    () => computeConnectedPath(filteredGraph.edges, selectedNodeId),
+    () => (selectedNodeId ? computeConnectedPath(filteredGraph.edges, selectedNodeId) : EMPTY_PATH),
     [filteredGraph.edges, selectedNodeId]
   );
+
+  const handleSelectCanvasNode = useCallback((n: OegNode | null) => {
+    setSelectedNodeId(n?.id ?? null);
+  }, []);
 
   const selectedNode: OegNode | null = useMemo(
     () => filteredGraph.nodes.find((n) => n.id === selectedNodeId) ?? null,
@@ -245,7 +269,7 @@ export function EvidenceGraphTab() {
                 highlightedEdgeIds={highlightedEdgeIds}
                 visibleNodeIds={visibleNodeIds}
                 fitTrigger={fitTrigger}
-                onSelectNode={(n) => setSelectedNodeId(n?.id ?? null)}
+                onSelectNode={handleSelectCanvasNode}
               />
             </Suspense>
           )}

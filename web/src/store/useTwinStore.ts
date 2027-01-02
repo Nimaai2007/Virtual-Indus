@@ -46,6 +46,7 @@ export interface TwinStoreState {
   bottleneck: BottleneckResponse | null;
   incidents: IncidentRecord[];
   events: LineEvent[];
+  nonHeartbeatEvents: LineEvent[];
   lastHeartbeatWallByMachine: Record<string, number>;
   lastM4Verdict: M4VerdictStamp | null;
   packets: PacketPulse[];
@@ -142,6 +143,7 @@ export const useTwinStore = create<TwinStoreState>((set) => ({
   bottleneck: null,
   incidents: [],
   events: [],
+  nonHeartbeatEvents: [],
   lastHeartbeatWallByMachine: {},
   lastM4Verdict: null,
   packets: [],
@@ -197,7 +199,11 @@ export const useTwinStore = create<TwinStoreState>((set) => ({
           };
         }
       }
-      return { events: merged, lastM4Verdict: m4Verdict };
+      return {
+        events: merged,
+        nonHeartbeatEvents: merged.filter((ev) => ev.type !== "heartbeat"),
+        lastM4Verdict: m4Verdict,
+      };
     }),
   pushLiveEvent: (ev) =>
     set((prev) => {
@@ -220,6 +226,7 @@ export const useTwinStore = create<TwinStoreState>((set) => ({
       }
 
       // Batch heartbeats so the 3D scene stays calm; non-heartbeat events animate directly.
+      // Intentionally preserve `nonHeartbeatEvents` reference so the OEG never rerenders on heartbeats.
       if (ev.type === "heartbeat") {
         const pendingCount = (prev.heartbeatPendingByMachine[ev.machine_id] ?? 0) + 1;
         return {
@@ -246,6 +253,7 @@ export const useTwinStore = create<TwinStoreState>((set) => ({
 
       return {
         events,
+        nonHeartbeatEvents: mergeEvents(prev.nonHeartbeatEvents, [ev]),
         lastHeartbeatWallByMachine: nextHbWall,
         lastM4Verdict: nextM4Verdict,
         packets:
@@ -355,6 +363,7 @@ export const useTwinStore = create<TwinStoreState>((set) => ({
       bottleneck: null,
       incidents: [],
       events: [],
+      nonHeartbeatEvents: [],
       lastHeartbeatWallByMachine: {},
       lastM4Verdict: null,
       packets: [],

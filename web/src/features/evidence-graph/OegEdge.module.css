@@ -1,0 +1,30 @@
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 6px;
+  border: 1px solid #3d405b;
+  border-radius: 2px;
+  background: #f4f1de;
+  color: #3d405b;
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.insufficient {
+  background: #f8ebd1;
+}
+
+.highlighted {
+  border-color: #9c3d26;
+  z-index: 4;
+}
+
+.dimmed {
+  opacity: 0.25;
+}
