@@ -1,0 +1,158 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border: var(--border-default);
+  background: var(--sand-tint);
+}
+
+.heroLabel {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.heroValue {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--indigo);
+}
+
+.unit {
+  font-family: var(--font-body);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.heroSub {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.windowToggle {
+  display: inline-flex;
+  border: 1.5px solid var(--indigo);
+}
+
+.tabBtn {
+  padding: 8px 14px;
+  border: 0;
+  background: var(--cream-pure);
+  color: var(--indigo);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.active {
+  background: var(--indigo);
+  color: var(--cream);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: var(--border-default);
+  background: var(--cream-pure);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.panelHead h2 {
+  font-size: 1.05rem;
+}
+
+.muted {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.table th,
+.table td {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--indigo-hairline);
+  text-align: left;
+}
+
+.table th {
+  border-bottom: 1.5px solid var(--indigo);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--cream);
+}
+
+.rowSelected {
+  background: var(--sand-tint);
+}
+
+.unkBadge {
+  margin-left: 6px;
+  padding: 1px 4px;
+  border: 1px dashed var(--indigo);
+  background: var(--cream-desat);
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+
+.lossCol {
+  min-width: 160px;
+}
+
+.detailRow td {
+  background: var(--cream);
+  border-bottom: 1.5px solid var(--indigo);
+}
+
+.waterfallWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 4px;
+}
+
+.wfTitle {
+  font-size: 0.78rem;
+}

@@ -1,0 +1,76 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.priority {
+  padding: 1px 6px;
+  border: 1px solid var(--indigo);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.p_high {
+  background: var(--terracotta-dark);
+  color: var(--cream);
+}
+
+.p_medium {
+  background: var(--sand);
+  color: var(--indigo);
+}
+
+.p_low {
+  background: var(--sage-tint);
+  color: var(--indigo);
+}
+
+.prov,
+.source {
+  padding: 1px 5px;
+  border: 1px solid var(--indigo-hairline);
+  background: var(--cream-pure);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.action {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.effect {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+.recorded {
+  padding: 7px 9px;
+  border: 1px solid var(--indigo);
+  background: var(--sage-tint);
+  font-size: 0.78rem;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btnRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

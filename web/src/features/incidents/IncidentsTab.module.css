@@ -1,0 +1,95 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.head h2 {
+  font-size: 1.15rem;
+}
+
+.sub {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream-pure);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.item:hover {
+  background: var(--sand-tint);
+}
+
+.itemActive {
+  background: var(--indigo);
+  color: var(--cream);
+  box-shadow: 3px 3px 0 var(--terracotta);
+}
+
+.itemActive .itemMeta {
+  color: var(--indigo-pale);
+}
+
+.itemActive .trigger {
+  background: var(--sand);
+  color: var(--indigo);
+}
+
+.itemTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.trigger {
+  padding: 1px 5px;
+  border: 1px solid var(--indigo);
+  background: var(--cream);
+  color: var(--indigo);
+  font-size: 0.66rem;
+}
+
+.itemMeta {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 960px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

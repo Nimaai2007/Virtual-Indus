@@ -1,0 +1,171 @@
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: var(--border-default);
+  background: var(--cream-pure);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: var(--border-default);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.id {
+  padding: 1px 6px;
+  background: var(--indigo);
+  color: var(--cream);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--indigo);
+  background: var(--cream);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.header h2 {
+  font-size: 1.35rem;
+}
+
+.summary {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+}
+
+.headerBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: var(--border-subtle);
+}
+
+.section h3 {
+  font-size: 0.92rem;
+}
+
+.timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.8rem;
+}
+
+.tlLabel {
+  color: var(--ink-secondary);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.advisory {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.assocList,
+.recList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assocCard {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--indigo);
+  background: var(--cream);
+  font-size: 0.82rem;
+}
+
+.assocInsufficient {
+  background: var(--sand-tint);
+}
+
+.assocHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.insuffBadge {
+  padding: 1px 6px;
+  border: 1px dashed var(--indigo);
+  background: var(--sand);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.assocStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.78rem;
+}
+
+.llmHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.llmCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--indigo);
+  background: var(--indigo-pale);
+  font-size: 0.82rem;
+}
+
+.unknowns {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.78rem;
+}
+
+.errorBox {
+  padding: 8px 10px;
+  border: 1.5px solid var(--terracotta-dark);
+  background: var(--terracotta-dark-tint);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.muted {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}

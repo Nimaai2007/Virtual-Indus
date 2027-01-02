@@ -1,0 +1,120 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: var(--border-default);
+  background: var(--cream-pure);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.header h3 {
+  font-size: 1rem;
+}
+
+.meta {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.agreePill {
+  padding: 3px 9px;
+  border: 1.5px solid var(--indigo);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.agree {
+  background: var(--sage);
+  color: var(--indigo-deep);
+}
+
+.disagree {
+  background: var(--terracotta);
+  color: var(--indigo-deep);
+}
+
+.partial {
+  background: var(--cream-desat);
+  color: var(--indigo);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--indigo);
+  background: var(--cream);
+}
+
+.label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.bigVal {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.methodVal {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.sub {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+}
+
+.diagramBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--indigo-hairline);
+  background: var(--cream);
+}
+
+.svg {
+  width: 100%;
+  max-width: 680px;
+  height: auto;
+  display: block;
+}
+
+.arrowList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arrowTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--indigo);
+  background: var(--cream-pure);
+  font-size: 0.72rem;
+  font-weight: 600;
+}

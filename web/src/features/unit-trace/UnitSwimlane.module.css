@@ -1,0 +1,162 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: var(--border-default);
+  background: var(--cream-pure);
+}
+
+.empty {
+  padding: 14px;
+  border: 1px dashed var(--indigo);
+  background: var(--cream);
+  font-size: 0.82rem;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.head h3 {
+  font-size: 1.25rem;
+}
+
+.meta {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+.verdict {
+  padding: 3px 9px;
+  border: 1.5px solid var(--indigo);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.ok {
+  background: var(--sage);
+  color: var(--indigo-deep);
+}
+
+.defect {
+  background: var(--terracotta-dark);
+  color: var(--cream);
+}
+
+.uninspected {
+  background: var(--cream-desat);
+  color: var(--indigo);
+}
+
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.machine {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.track {
+  position: relative;
+  height: 28px;
+  border: 1px solid var(--indigo);
+  background: var(--cream);
+}
+
+.bar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 14px;
+  border: 1.5px solid var(--indigo);
+  background: var(--indigo-mid);
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.inferred {
+  border-style: dashed;
+  background-color: var(--sand);
+  color: var(--indigo);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    rgba(61, 64, 91, 0.22) 4px,
+    rgba(61, 64, 91, 0.22) 5.5px
+  );
+}
+
+.barOk {
+  background: var(--sage-deep);
+  color: var(--cream);
+}
+
+.barDefect {
+  background: var(--terracotta-dark);
+  color: var(--cream);
+}
+
+.barText {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.legItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border: 1.5px solid var(--indigo);
+}
+
+.swObserved {
+  background: var(--indigo-mid);
+}
+
+.swInferred {
+  border-style: dashed;
+  background: var(--sand);
+}
+
+.swOk {
+  background: var(--sage-deep);
+}
+
+.swDefect {
+  background: var(--terracotta-dark);
+}

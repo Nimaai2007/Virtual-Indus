@@ -1,0 +1,182 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.head h2 {
+  font-size: 1.15rem;
+}
+
+.sub {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.provBadge {
+  padding: 3px 8px;
+  border: 1.5px dashed var(--indigo);
+  background: var(--sand);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: var(--border-default);
+  background: var(--cream-pure);
+}
+
+.controls h3 {
+  font-size: 0.96rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.labelRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.slider {
+  accent-color: var(--indigo);
+  width: 100%;
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.divider {
+  border-top: var(--border-subtle);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.summaryBand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 18px;
+  border: var(--border-default);
+  background: var(--sand-tint);
+}
+
+.deltaLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.deltaVal {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.deltaPct {
+  font-size: 1rem;
+  color: var(--ink-secondary);
+}
+
+.simTag {
+  padding: 3px 8px;
+  border: 1px solid var(--indigo);
+  background: var(--cream-pure);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.compareGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.statCard {
+  padding: 14px;
+  border: var(--border-default);
+  background: var(--cream-pure);
+}
+
+.cfCard {
+  background: var(--sage-tint);
+}
+
+.statCard h3 {
+  font-size: 0.96rem;
+  margin-bottom: 8px;
+}
+
+.dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.dl dt {
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+}
+
+.dl dd {
+  margin: 0;
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+
+@media (max-width: 960px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
